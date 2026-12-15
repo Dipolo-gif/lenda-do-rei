@@ -1,6 +1,7 @@
-import { Check, ChevronDown, Copy, Crown, LogOut, Play, Plus, Swords, Trash2, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Crown, LogOut, Play, Plus, Swords, Trash2, UserCog, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { COVERS, type Campaign, type Character, authError, useAccount } from '../../store/useAccount'
+import { MembersSheet } from './MembersSheet'
 import { CharacterEditor } from './CharacterEditor'
 
 /** Painel inicial (depois do login): Campanhas e Personagens. */
@@ -150,8 +151,10 @@ function CampaignCard({ c, onPlay }: { c: Campaign; onPlay: () => void }) {
   const del = useAccount((s) => s.deleteCampaign)
   const [copied, setCopied] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [membersOpen, setMembersOpen] = useState(false)
   const char = characters.find((x) => x.id === c.characterId)
   const gm = c.role === 'gm'
+  const leaves = !!c.members && !c.owner // online e não foi quem criou: só sai da campanha
 
   return (
     <div className="panel group flex flex-col overflow-hidden">
@@ -200,6 +203,11 @@ function CampaignCard({ c, onPlay }: { c: Campaign; onPlay: () => void }) {
           <button className="btn btn-gold h-11 flex-1" onClick={onPlay}>
             <Play size={16} /> {gm ? 'Abrir mesa' : 'Jogar'}
           </button>
+          {gm && c.members && (
+            <button className="btn h-11 w-11 px-0 text-white/70" onClick={() => setMembersOpen(true)} title="Membros e mestres" aria-label="Membros e mestres">
+              <UserCog size={17} />
+            </button>
+          )}
           <button
             className={`btn h-11 w-11 px-0 ${confirm ? 'bg-blood/30 text-white' : 'text-white/50'}`}
             onClick={() => {
@@ -209,13 +217,14 @@ function CampaignCard({ c, onPlay }: { c: Campaign; onPlay: () => void }) {
                 setTimeout(() => setConfirm(false), 2500)
               }
             }}
-            title={confirm ? 'Clique de novo para apagar' : 'Apagar campanha'}
-            aria-label="Apagar campanha"
+            title={confirm ? (leaves ? 'Clique de novo para sair' : 'Clique de novo para apagar') : leaves ? 'Sair da campanha' : 'Apagar campanha'}
+            aria-label={leaves ? 'Sair da campanha' : 'Apagar campanha'}
           >
-            <Trash2 size={16} />
+            {leaves ? <LogOut size={16} /> : <Trash2 size={16} />}
           </button>
         </div>
       </div>
+      {membersOpen && <MembersSheet campaign={c} onClose={() => setMembersOpen(false)} />}
     </div>
   )
 }

@@ -51,9 +51,38 @@ export type Campaign = {
   code: string
   cover: number
   role: 'gm' | 'player'
+  owner?: boolean // quem criou (não pode deixar de ser mestre)
+  members?: Member[] // só no modo online
   characterId?: string
   createdAt: number
   lastPlayed?: number
+}
+
+export type Member = { id: string; name: string; gm: boolean; owner: boolean }
+
+/** Lê uma campanha do banco do jeito que a tela usa. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromDoc(id: string, x: any, uidv: string): Campaign {
+  const gmIds: string[] = x.gmIds ?? [x.ownerId]
+  const ids: string[] = x.memberIds ?? []
+  return {
+    id,
+    name: x.name,
+    description: x.description ?? '',
+    code: x.code,
+    cover: x.cover ?? 0,
+    role: gmIds.includes(uidv) || x.ownerId === uidv ? 'gm' : 'player',
+    owner: x.ownerId === uidv,
+    members: ids.map((m) => ({
+      id: m,
+      name: x.members?.[m]?.name ?? 'Jogador',
+      gm: gmIds.includes(m) || x.ownerId === m,
+      owner: x.ownerId === m,
+    })),
+    characterId: x.members?.[uidv]?.characterId,
+    createdAt: x.createdAt ?? 0,
+    lastPlayed: x.members?.[uidv]?.lastPlayed,
+  }
 }
 
 export const COLORS = ['#e0533d', '#3d8fe0', '#e0b83d', '#4fc38a', '#b07cf0', '#e07bb4', '#3dc4d0', '#d98a3d']
@@ -85,6 +114,8 @@ type AccountState = {
   deleteCampaign: (id: string) => Promise<void>
   setCampaignCharacter: (campaignId: string, characterId: string) => Promise<void>
   touchCampaign: (id: string) => void
+  /** Dá ou tira o papel de Mestre de alguém da campanha (só online). */
+  setGameMaster: (campaignId: string, memberId: string, gm: boolean) => Promise<void>
 }
 
 /** Campanhas de exemplo do modo local. */
@@ -98,6 +129,7 @@ function demoCampaigns(): Campaign[] {
       code: 'VALD-2026',
       cover: 0,
       role: 'gm',
+      owner: true,
       createdAt: now - 86400000 * 3,
       lastPlayed: now - 3600000,
     },
@@ -140,21 +172,7 @@ function listenUser(uidv: string, set: (p: Partial<AccountState>) => void) {
     ),
     onSnapshot(query(collection(db!, 'campaigns'), where('memberIds', 'array-contains', uidv)), (snap) =>
       set({
-        campaigns: snap.docs.map((d) => {
-          const x = d.data()
-          const me = x.members?.[uidv] ?? {}
-          return {
-            id: d.id,
-            name: x.name,
-            description: x.description ?? '',
-            code: x.code,
-            cover: x.cover ?? 0,
-            role: x.ownerId === uidv ? 'gm' : 'player',
-            characterId: me.characterId,
-            createdAt: x.createdAt ?? 0,
-            lastPlayed: me.lastPlayed,
-          } as Campaign
-        }),
+        campaigns: snap.docs.map((d) => fromDoc(d.id, d.data(), uidv)),
       }),
     ),
   ]
@@ -229,6 +247,7 @@ export const useAccount = create<AccountState>()(
           code: newCode(name),
           cover: Math.floor(Math.random() * COVERS.length),
           role: 'gm',
+          owner: true,
           createdAt: Date.now(),
         }
         if (ONLINE) {
@@ -242,7 +261,8 @@ export const useAccount = create<AccountState>()(
             createdAt: c.createdAt,
             night: false,
             memberIds: [me.id],
-            members: { [me.id]: { role: 'gm', name: me.name } },
+            gmIds: [me.id],
+            members: { [me.id]: { name: me.name } },
           })
           // o mundo começa só com os NPCs; os personagens entram quando os jogadores chegam
           const batch = writeBatch(db!)
@@ -264,17 +284,8 @@ export const useAccount = create<AccountState>()(
           const d = snap.docs[0]
           const x = d.data()
           if (!x.memberIds?.includes(me.id))
-            await updateDoc(d.ref, { memberIds: arrayUnion(me.id), [`members.${me.id}`]: { role: 'player', name: me.name } })
-          return {
-            id: d.id,
-            name: x.name,
-            description: x.description ?? '',
-            code: x.code,
-            cover: x.cover ?? 0,
-            role: x.ownerId === me.id ? 'gm' : 'player',
-            characterId: x.members?.[me.id]?.characterId,
-            createdAt: x.createdAt ?? 0,
-          }
+            await updateDoc(d.ref, { memberIds: arrayUnion(me.id), [`members.${me.id}`]: { name: me.name } })
+          return fromDoc(d.id, { ...x, memberIds: [...new Set([...(x.memberIds ?? []), me.id])] }, me.id)
         }
         const found = get().campaigns.find((c) => c.code === clean)
         if (found) return found
@@ -295,8 +306,8 @@ export const useAccount = create<AccountState>()(
         if (ONLINE) {
           const me = get().profile!
           const c = get().campaigns.find((x) => x.id === id)
-          if (c?.role === 'gm') await deleteDoc(doc(db!, 'campaigns', id))
-          else await updateDoc(doc(db!, 'campaigns', id), { memberIds: arrayRemove(me.id) }) // jogador só sai
+          if (c?.owner) await deleteDoc(doc(db!, 'campaigns', id)) // quem criou apaga a campanha
+          else await updateDoc(doc(db!, 'campaigns', id), { memberIds: arrayRemove(me.id), gmIds: arrayRemove(me.id) }) // os outros só saem
           return
         }
         set({ campaigns: get().campaigns.filter((c) => c.id !== id) })
@@ -307,6 +318,10 @@ export const useAccount = create<AccountState>()(
           return
         }
         set({ campaigns: get().campaigns.map((c) => (c.id === campaignId ? { ...c, characterId } : c)) })
+      },
+      setGameMaster: async (campaignId, memberId, gm) => {
+        if (!ONLINE) return
+        await updateDoc(doc(db!, 'campaigns', campaignId), { gmIds: gm ? arrayUnion(memberId) : arrayRemove(memberId) })
       },
       touchCampaign: (id) => {
         if (ONLINE) {
