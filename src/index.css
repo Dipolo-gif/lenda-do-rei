@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* ── Tema "misto": escuro e limpo, com toques medievais (dourado + serifa nos títulos) ── */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Cinzel", "Georgia", serif;
+  --color-gold: #d9b45a;
+  --color-gold-soft: #e9d39a;
+  --color-ink: #15121b;
+  --color-panel: #1c1824;
+  --color-blood: #c2413b;
+  --color-mana: #4a8fe0;
+}
+
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--color-ink);
+  color: #ece6da;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* painel padrão: vidro escuro com borda dourada fina */
+.panel {
+  background: color-mix(in srgb, var(--color-panel) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid color-mix(in srgb, var(--color-gold) 22%, transparent);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  border-radius: 16px;
+}
+
+/* botão de ícone (44px no toque) */
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; border-radius: 12px;
+  color: #d8d0c2; transition: background .15s, color .15s, transform .1s;
+}
+.icon-btn:hover { background: rgb(255 255 255 / 0.07); color: #fff; }
+.icon-btn:active { transform: scale(.94); }
+.icon-btn[data-on="true"] { background: color-mix(in srgb, var(--color-gold) 22%, transparent); color: var(--color-gold-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-gold) 45%, transparent); }
+.icon-btn:focus-visible, .btn:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 0 14px; border-radius: 10px; font-weight: 600; font-size: 14px;
+  background: rgb(255 255 255 / 0.06); color: #ece6da; transition: background .15s, transform .1s;
+}
+.btn:hover { background: rgb(255 255 255 / 0.11); }
+.btn:active { transform: scale(.97); }
+.btn-gold { background: linear-gradient(180deg, #e3c271, #b98f35); color: #1d1608; }
+.btn-gold:hover { background: linear-gradient(180deg, #ecce83, #c89c3e); }
+
+.title { font-family: var(--font-display); letter-spacing: .02em; }
+
+/* dica que aparece no hover dos botões da barra */
+.tip { position: relative; }
+.tip::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; font-size: 12px; padding: 4px 8px; border-radius: 6px;
+  background: #0d0b11; color: #ece6da; opacity: 0; pointer-events: none; transition: opacity .12s;
+}
+@media (hover: hover) { .tip:hover::after { opacity: 1; } }
+
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.08); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes rise { from { transform: translateY(12px); opacity: 0 } to { transform: none; opacity: 1 } }
+.anim-pop { animation: pop .35s ease-out both; }
+.anim-rise { animation: rise .25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* barra de rolagem discreta */
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .15) transparent; }
+
+/* campo de formulário padrão */
+.inp {
+  height: 44px; width: 100%; border-radius: 10px; padding: 0 12px; font-size: 16px;
+  background: rgb(0 0 0 / .35); color: #ece6da; outline: none;
+}
+.inp::placeholder { color: rgb(255 255 255 / .25); }
+.inp:focus { box-shadow: 0 0 0 1px var(--color-gold); }
+@media (min-width: 640px) { .inp { font-size: 14px; } }

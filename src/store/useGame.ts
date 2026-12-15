@@ -1,0 +1,307 @@
+import { create } from 'zustand'
+import { CAPITAL_ID } from '../data/capital'
+import { INITIAL_TOKENS, SCENES, START_SCENE } from '../data/scenes'
+import { describe, rollFormula } from '../lib/dice'
+import { getSync, setSync } from '../online/syncRef'
+import { WALK_SPEED, canControl, checkMove, freeCellNear, pathLength } from '../lib/rules'
+import type { ChatMessage, DiceResult, GridPos, Scene, Token, Viewer } from '../types'
+
+// ─── Estado do cliente ───────────────────────────────────────────────
+// Hoje tudo é local. Na etapa 3, as ações (mover, rolar, falar…) viram
+// eventos para o servidor, que devolve as mudanças só para quem deve ver.
+
+const FADE_MS = 320
+
+export type Tool = 'move' | 'ruler' | 'ping'
+export type Ping = { id: number; sceneId: string; x: number; z: number; color: string; t: number }
+export type Ruler = { sceneId: string; from: GridPos; to: GridPos } | null
+
+type GameState = {
+  started: boolean // está dentro de uma mesa?
+  campaign: EnterInfo['campaign'] | null
+  tableCode: string
+  scenes: Record<string, Scene>
+  tokens: Record<string, Token>
+  viewer: Viewer
+  gmSceneId: string
+  rot: number // passos de 90° da câmera (pode ser negativo; a câmera anima)
+  fade: 'idle' | 'out' | 'in'
+  toast: string | null
+  night: boolean // dia/noite (só o Mestre controla)
+  hiQuality: boolean // sombras suaves + oclusão de ambiente
+  arrivals: Record<string, number> // token → hora em que passou por um portal (para comemorar)
+  walks: Record<string, GridPos[]> // último caminho de cada token (a animação segue ele)
+
+  tool: Tool
+  ruler: Ruler
+  pings: Ping[]
+  menuTokenId: string | null // token com o menu aberto
+  panel: 'none' | 'scenes' | 'help' // painéis da barra de ferramentas
+  chatOpen: boolean
+  messages: ChatMessage[]
+  lastRoll: { id: string; who: string; color: string; roll: DiceResult } | null // resultado grande na tela
+  focus: { sceneId: string; pos: GridPos; n: number } | null // pedido para a câmera ir até um ponto
+
+  enter: (info: EnterInfo) => void
+  leave: () => void
+  setViewer: (v: Viewer) => void
+  setGmScene: (id: string) => void
+  rotate: (dir: 1 | -1) => void
+  moveToken: (tokenId: string, to: GridPos) => boolean
+  toggleNight: () => void
+  toggleQuality: () => void
+  setTool: (t: Tool) => void
+  setRuler: (r: Ruler) => void
+  ping: (sceneId: string, x: number, z: number) => void
+  showPing: (sceneId: string, x: number, z: number, color: string) => void // só desenha (ping vindo da rede)
+  openMenu: (id: string | null) => void
+  setPanel: (p: GameState['panel']) => void
+  setChatOpen: (open: boolean) => void
+  updateToken: (id: string, patch: Partial<Token>) => void
+  sendToScene: (tokenId: string, sceneId: string) => void
+  focusOn: (tokenId: string) => void
+  say: (text: string) => void
+  roll: (formula: string, opts?: { mode?: 'adv' | 'dis'; secret?: boolean; label?: string }) => boolean
+}
+
+const tokensById = Object.fromEntries(INITIAL_TOKENS.map((t) => [t.id, t]))
+let msgSeq = 0
+const newId = () => `m${Date.now().toString(36)}${(msgSeq++).toString(36)}`
+
+/** Token do jogador (cada jogador controla o token em que ele é o dono). */
+export function playerToken(tokens: Record<string, Token>, playerId: string) {
+  return Object.values(tokens).find((t) => t.ownerId === playerId)
+}
+
+/** Nome e cor de quem está usando esta tela. */
+export function whoAmI(s: Pick<GameState, 'viewer' | 'tokens'>) {
+  if (s.viewer.kind === 'gm') return { name: 'Mestre', color: '#b07cf0' }
+  const t = playerToken(s.tokens, s.viewer.playerId)
+  return t ? { name: t.name.replace(/^[A-Z] · /, ''), color: t.color } : { name: 'Jogador', color: '#ccc' }
+}
+
+/** O que a tela de campanhas manda para o jogo ao entrar numa mesa. */
+export type EnterInfo = {
+  campaign: { id: string; name: string; code: string }
+  role: 'gm' | 'player'
+  user: { id: string; name: string }
+  character?: { id: string; name: string; color: string; image?: string; hpMax: number }
+}
+
+export const useGame = create<GameState>((set, get) => {
+  let toastTimer: ReturnType<typeof setTimeout> | undefined
+  const toast = (msg: string) => {
+    set({ toast: msg })
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(() => set({ toast: null }), 1800)
+  }
+  const patchToken = (id: string, patch: Partial<Token>) =>
+    set((s) => ({ tokens: { ...s.tokens, [id]: { ...s.tokens[id], ...patch } } }))
+  const post = (m: Omit<ChatMessage, 'id' | 'time'>) => {
+    const msg = { ...m, id: newId(), time: Date.now() }
+    set((s) => ({ messages: [...s.messages.slice(-199), msg] }))
+    if (!m.secret) getSync()?.message(msg)
+  }
+  /** muda um token aqui e manda para a mesa online (se houver) */
+  const changeToken = (id: string, patch: Partial<Token>, extra: { walk?: GridPos[]; arrived?: boolean } = {}) => {
+    patchToken(id, patch)
+    getSync()?.token(id, { ...patch, ...extra })
+  }
+
+  return {
+    started: false,
+    campaign: null,
+    tableCode: `VALD-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    scenes: SCENES,
+    tokens: tokensById,
+    viewer: { kind: 'player', playerId: 'A' },
+    gmSceneId: START_SCENE,
+    rot: 0,
+    fade: 'idle',
+    toast: null,
+    night: false,
+    hiQuality: true,
+    arrivals: {},
+    walks: {},
+    tool: 'move',
+    ruler: null,
+    pings: [],
+    menuTokenId: null,
+    panel: 'none',
+    chatOpen: typeof window !== 'undefined' && window.innerWidth >= 1100,
+    messages: [
+      { id: 'boas-vindas', time: Date.now(), who: 'Mesa', color: '#d9b45a', kind: 'system', text: 'Bem-vindos a Valdória! Use /r 1d20+5 no chat ou a bandeja de dados para rolar.' },
+    ],
+    lastRoll: null,
+    focus: null,
+
+    enter: ({ campaign, role, user, character }) => {
+      set({ campaign, tableCode: campaign.code, menuTokenId: null, panel: 'none', tool: 'move', ruler: null })
+      if (role === 'gm' || !character) {
+        set({ viewer: { kind: 'gm' }, started: true })
+        return
+      }
+      // o personagem da biblioteca vira (ou atualiza) um token na mesa
+      const id = `pc_${character.id}`
+      const tokens = get().tokens
+      const existing = tokens[id]
+      const base = existing ?? {
+        id,
+        model: 'knight' as const,
+        sceneId: CAPITAL_ID,
+        pos: freeCellNear(tokens, SCENES[CAPITAL_ID], { x: 24, y: 33 }, id),
+        conditions: [],
+      }
+      const hp = existing?.hp ? { cur: Math.min(existing.hp.cur, character.hpMax), max: character.hpMax } : { cur: character.hpMax, max: character.hpMax }
+      changeToken(id, { ...base, ownerId: user.id, name: character.name, color: character.color, image: character.image, hp })
+      set({ viewer: { kind: 'player', playerId: user.id }, started: true })
+      if (!existing) post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: `${character.name} (${user.name}) entrou na mesa.` })
+    },
+    leave: () => {
+      setSync(null) // desliga a mesa online (se houver)
+      set({ started: false, menuTokenId: null, panel: 'none' })
+    },
+    setViewer: (viewer) => set({ viewer, menuTokenId: null, ruler: null }),
+    setGmScene: (gmSceneId) => set({ gmSceneId, menuTokenId: null, ruler: null }),
+    rotate: (dir) => set((s) => ({ rot: s.rot + dir })),
+    toggleNight: () => {
+      const night = !get().night
+      set({ night })
+      getSync()?.campaign({ night })
+      post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: night ? 'A noite caiu sobre Valdória.' : 'O sol nasceu em Valdória.' })
+    },
+    toggleQuality: () => set((s) => ({ hiQuality: !s.hiQuality })),
+    setTool: (tool) => set({ tool, ruler: null }),
+    setRuler: (ruler) => set({ ruler }),
+    ping: (sceneId, x, z) => {
+      const me = whoAmI(get())
+      get().showPing(sceneId, x, z, me.color)
+      getSync()?.ping({ sceneId, x, z, color: me.color })
+    },
+    showPing: (sceneId, x, z, color) => {
+      const p: Ping = { id: Date.now() + Math.random(), sceneId, x, z, color, t: performance.now() }
+      set((s) => ({ pings: [...s.pings, p] }))
+      setTimeout(() => set((s) => ({ pings: s.pings.filter((q) => q.id !== p.id) })), 2600)
+    },
+    openMenu: (menuTokenId) => set({ menuTokenId }),
+    setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? 'none' : panel })),
+    setChatOpen: (chatOpen) => set({ chatOpen }),
+    updateToken: (id, patch) => changeToken(id, patch),
+
+    sendToScene: (tokenId, sceneId) => {
+      const { tokens, scenes } = get()
+      const target = scenes[sceneId]
+      // chega pela "porta" da cena (o primeiro portal), ou no centro
+      const door = target.portals[0]
+      const near = door ? door.at : { x: Math.floor(target.width / 2), y: Math.floor(target.depth / 2) }
+      const pos = freeCellNear(tokens, target, near, tokenId)
+      set((s) => ({ arrivals: { ...s.arrivals, [tokenId]: performance.now() }, walks: { ...s.walks, [tokenId]: [] } }))
+      changeToken(tokenId, { sceneId, pos }, { arrived: true })
+      post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: `${tokens[tokenId].name} foi levado para ${target.name}.` })
+    },
+
+    focusOn: (tokenId) => {
+      const s = get()
+      const t = s.tokens[tokenId]
+      if (s.viewer.kind === 'gm' && s.gmSceneId !== t.sceneId) set({ gmSceneId: t.sceneId })
+      set((st) => ({ focus: { sceneId: t.sceneId, pos: t.pos, n: (st.focus?.n ?? 0) + 1 } }))
+    },
+
+    say: (text) => {
+      const t = text.trim()
+      if (!t) return
+      // atalho: /r 1d20+5  (ou /roll)
+      const cmd = t.match(/^\/(r|roll|rolar)\s+(.+)$/i)
+      if (cmd) {
+        if (!get().roll(cmd[2])) toast('Fórmula inválida. Ex.: 1d20+5, 2d6+3')
+        return
+      }
+      const me = whoAmI(get())
+      post({ who: me.name, color: me.color, kind: 'chat', text: t })
+    },
+
+    roll: (formula, opts = {}) => {
+      const r = rollFormula(formula, opts.mode)
+      if (!r) return false
+      const me = whoAmI(get())
+      const secret = !!opts.secret && get().viewer.kind === 'gm'
+      const label = opts.label ? `${opts.label}: ` : ''
+      const modeTxt = opts.mode === 'adv' ? ' (vantagem)' : opts.mode === 'dis' ? ' (desvantagem)' : ''
+      const id = newId()
+      set((s) => ({
+        messages: [
+          ...s.messages.slice(-199),
+          { id, time: Date.now(), who: me.name, color: me.color, kind: 'roll', text: `${label}${r.formula}${modeTxt} = ${describe(r)}`, roll: r, secret },
+        ],
+        lastRoll: { id, who: me.name, color: me.color, roll: r },
+      }))
+      if (!secret) {
+        const m = get().messages.find((x) => x.id === id)
+        if (m) getSync()?.message(m)
+      }
+      return true
+    },
+
+    moveToken: (tokenId, to) => {
+      const { tokens, scenes, viewer } = get()
+      const token = tokens[tokenId]
+      const scene = scenes[token.sceneId]
+      if (!canControl(viewer, token)) return false
+
+      const check = checkMove(tokens, scene, tokenId, to)
+      if (!check.ok) {
+        toast(`Não dá: ${check.reason}`)
+        return false
+      }
+
+      // 1) anda até a casa (inclusive a casa do portal). Cada cliente anima o
+      //    caminho sozinho: pela rede vão só a casa final e o caminho.
+      set((s) => ({ walks: { ...s.walks, [tokenId]: check.path }, menuTokenId: null }))
+      changeToken(tokenId, { pos: to }, { walk: check.path })
+      if (!check.portal) return true
+      const walkMs = (pathLength(check.path) / WALK_SPEED) * 1000 + 120
+
+      // 2) pisou num portal → teleporta para outra cena
+      const portal = check.portal
+      const target = scenes[portal.targetScene]
+      const teleport = () => {
+        const spawn = freeCellNear(get().tokens, target, portal.spawn, tokenId)
+        set((s) => ({ arrivals: { ...s.arrivals, [tokenId]: performance.now() }, walks: { ...s.walks, [tokenId]: [] } }))
+        changeToken(tokenId, { sceneId: target.id, pos: spawn }, { arrived: true })
+      }
+
+      // Só quem é DONO do token (e está olhando por ele) vê a transição.
+      const iAmThisToken = viewer.kind === 'player' && token.ownerId === viewer.playerId
+      if (iAmThisToken) {
+        setTimeout(() => {
+          set({ fade: 'out' })
+          setTimeout(() => {
+            teleport() // tela preta: a cena troca aqui
+            set({ fade: 'in' })
+            setTimeout(() => set({ fade: 'idle' }), FADE_MS)
+          }, FADE_MS)
+        }, walkMs)
+      } else {
+        // Para todo o resto (Mestre, outros jogadores) o token só some pela porta.
+        setTimeout(teleport, walkMs)
+        if (viewer.kind === 'gm') setTimeout(() => toast(`${token.name} entrou em: ${target.name}`), walkMs)
+      }
+      return true
+    },
+  }
+})
+
+/** Cena que ESTE cliente renderiza. É aqui que mora o "phasing". */
+export function useViewSceneId() {
+  return useGame((s) => {
+    if (s.viewer.kind === 'gm') return s.gmSceneId
+    return playerToken(s.tokens, s.viewer.playerId)?.sceneId ?? START_SCENE
+  })
+}
+
+/** Jogador não vê token escondido (a não ser o próprio). */
+export function visibleTo(viewer: Viewer, t: Token) {
+  return viewer.kind === 'gm' || !t.hidden || t.ownerId === viewer.playerId
+}
+
+export const FADE_DURATION = FADE_MS

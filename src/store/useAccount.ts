@@ -1,0 +1,368 @@
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth'
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore'
+import { INITIAL_TOKENS } from '../data/scenes'
+import { ONLINE, auth, db } from '../online/firebase'
+
+// ─── Conta do usuário: perfil, personagens e campanhas ───────────────
+// Modo LOCAL: tudo no navegador (localStorage), para testar sem internet.
+// Modo ONLINE: Firebase Auth (e-mail + senha) e Firestore. As telas são as mesmas.
+
+export type Profile = { id: string; name: string; email: string; color: string }
+
+export type Character = {
+  id: string
+  name: string
+  klass: string
+  level: number
+  hpMax: number
+  ac: number
+  color: string
+  image?: string // standee em data URL
+  notes: string
+}
+
+export type Campaign = {
+  id: string
+  name: string
+  description: string
+  code: string
+  cover: number
+  role: 'gm' | 'player'
+  characterId?: string
+  createdAt: number
+  lastPlayed?: number
+}
+
+export const COLORS = ['#e0533d', '#3d8fe0', '#e0b83d', '#4fc38a', '#b07cf0', '#e07bb4', '#3dc4d0', '#d98a3d']
+export const COVERS = [
+  'linear-gradient(135deg,#3b2a5a,#1c3b52 60%,#173026)',
+  'linear-gradient(135deg,#5a2a2a,#3a2416 60%,#1f1a14)',
+  'linear-gradient(135deg,#1e4a3a,#1f3b4f 60%,#18202e)',
+  'linear-gradient(135deg,#4f3a14,#5a2a2a 60%,#241820)',
+  'linear-gradient(135deg,#25304f,#3b2a5a 60%,#1a1424)',
+]
+
+const uid = () => Math.random().toString(36).slice(2, 10)
+export const newCode = (name: string) =>
+  `${(name.replace(/[^A-Za-z]/g, '').slice(0, 4) || 'MESA').toUpperCase().padEnd(4, 'X')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+
+type AccountState = {
+  ready: boolean // já sabemos se tem alguém logado?
+  profile: Profile | null
+  characters: Character[]
+  campaigns: Campaign[]
+
+  /** Modo local: entra com nome e e-mail. Modo online: e-mail e senha (`create` = criar conta). */
+  login: (name: string, email: string, password?: string, create?: boolean) => Promise<void>
+  logout: () => void
+  saveCharacter: (c: Omit<Character, 'id'> & { id?: string }) => Promise<string>
+  deleteCharacter: (id: string) => Promise<void>
+  createCampaign: (name: string, description: string) => Promise<Campaign>
+  joinCampaign: (code: string) => Promise<Campaign | null>
+  deleteCampaign: (id: string) => Promise<void>
+  setCampaignCharacter: (campaignId: string, characterId: string) => Promise<void>
+  touchCampaign: (id: string) => void
+}
+
+/** Campanhas de exemplo do modo local. */
+function demoCampaigns(): Campaign[] {
+  const now = Date.now()
+  return [
+    {
+      id: 'demo-valdoria',
+      name: 'As Crônicas de Valdória',
+      description: 'A capital, a Vila de Pedraforte e seus segredos. Você é o Mestre.',
+      code: 'VALD-2026',
+      cover: 0,
+      role: 'gm',
+      createdAt: now - 86400000 * 3,
+      lastPlayed: now - 3600000,
+    },
+    {
+      id: 'demo-pedraforte',
+      name: 'A Sombra de Pedraforte',
+      description: 'Mesa de um amigo. Você entra como jogador.',
+      code: 'PEDR-7K2Q',
+      cover: 1,
+      role: 'player',
+      createdAt: now - 86400000 * 10,
+      lastPlayed: now - 86400000 * 2,
+    },
+  ]
+}
+
+/** Mensagens de erro do Firebase em português simples. */
+export function authError(e: unknown) {
+  const code = (e as { code?: string }).code ?? ''
+  if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found'))
+    return 'E-mail ou senha incorretos.'
+  if (code.includes('email-already-in-use')) return 'Já existe uma conta com esse e-mail. Use "Entrar".'
+  if (code.includes('weak-password')) return 'A senha precisa ter pelo menos 6 caracteres.'
+  if (code.includes('invalid-email')) return 'E-mail inválido.'
+  if (code.includes('too-many-requests')) return 'Muitas tentativas. Espere um pouco e tente de novo.'
+  if (code.includes('network')) return 'Sem conexão com a internet.'
+  if (code.includes('permission-denied')) return 'Sem permissão. Confira as Regras do Firestore.'
+  if (code.includes('operation-not-allowed')) return 'Login por e-mail/senha não está ativado no Firebase.'
+  return 'Algo deu errado. Tente de novo.'
+}
+
+// ─── Modo online: escuta o banco e preenche a store ─────────────────
+let stopUser: (() => void)[] = []
+
+function listenUser(uidv: string, set: (p: Partial<AccountState>) => void) {
+  stopUser.forEach((f) => f())
+  stopUser = [
+    onSnapshot(collection(db!, 'users', uidv, 'characters'), (snap) =>
+      set({ characters: snap.docs.map((d) => ({ ...(d.data() as Character), id: d.id })) }),
+    ),
+    onSnapshot(query(collection(db!, 'campaigns'), where('memberIds', 'array-contains', uidv)), (snap) =>
+      set({
+        campaigns: snap.docs.map((d) => {
+          const x = d.data()
+          const me = x.members?.[uidv] ?? {}
+          return {
+            id: d.id,
+            name: x.name,
+            description: x.description ?? '',
+            code: x.code,
+            cover: x.cover ?? 0,
+            role: x.ownerId === uidv ? 'gm' : 'player',
+            characterId: me.characterId,
+            createdAt: x.createdAt ?? 0,
+            lastPlayed: me.lastPlayed,
+          } as Campaign
+        }),
+      }),
+    ),
+  ]
+}
+
+export const useAccount = create<AccountState>()(
+  persist(
+    (set, get) => ({
+      ready: !ONLINE,
+      profile: null,
+      characters: [],
+      campaigns: [],
+
+      login: async (name, email, password, createAccount) => {
+        if (!ONLINE) {
+          const prev = get().profile
+          const profile: Profile = {
+            id: prev?.email === email.trim().toLowerCase() ? prev.id : uid(),
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            color: prev?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)],
+          }
+          set({ profile, campaigns: get().campaigns.length ? get().campaigns : demoCampaigns() })
+          return
+        }
+        if (createAccount) {
+          const cred = await createUserWithEmailAndPassword(auth!, email.trim(), password!)
+          await updateProfile(cred.user, { displayName: name.trim() })
+          const color = COLORS[Math.floor(Math.random() * COLORS.length)]
+          await setDoc(doc(db!, 'users', cred.user.uid), { name: name.trim(), color })
+          set({ profile: { id: cred.user.uid, name: name.trim(), email: email.trim(), color } })
+        } else {
+          await signInWithEmailAndPassword(auth!, email.trim(), password!)
+        }
+      },
+      logout: () => {
+        if (ONLINE) {
+          stopUser.forEach((f) => f())
+          stopUser = []
+          void signOut(auth!)
+          set({ profile: null, characters: [], campaigns: [] })
+        } else set({ profile: null })
+      },
+
+      saveCharacter: async (c) => {
+        const id = c.id ?? uid()
+        const full = { ...c, id } as Character
+        if (ONLINE) {
+          await setDoc(doc(db!, 'users', get().profile!.id, 'characters', id), full)
+          return id
+        }
+        const exists = get().characters.some((x) => x.id === id)
+        set({ characters: exists ? get().characters.map((x) => (x.id === id ? full : x)) : [...get().characters, full] })
+        return id
+      },
+      deleteCharacter: async (id) => {
+        if (ONLINE) {
+          await deleteDoc(doc(db!, 'users', get().profile!.id, 'characters', id))
+          return
+        }
+        set({
+          characters: get().characters.filter((c) => c.id !== id),
+          campaigns: get().campaigns.map((k) => (k.characterId === id ? { ...k, characterId: undefined } : k)),
+        })
+      },
+
+      createCampaign: async (name, description) => {
+        const c: Campaign = {
+          id: uid() + uid(),
+          name: name.trim() || 'Nova campanha',
+          description: description.trim(),
+          code: newCode(name),
+          cover: Math.floor(Math.random() * COVERS.length),
+          role: 'gm',
+          createdAt: Date.now(),
+        }
+        if (ONLINE) {
+          const me = get().profile!
+          await setDoc(doc(db!, 'campaigns', c.id), {
+            name: c.name,
+            description: c.description,
+            code: c.code,
+            cover: c.cover,
+            ownerId: me.id,
+            createdAt: c.createdAt,
+            night: false,
+            memberIds: [me.id],
+            members: { [me.id]: { role: 'gm', name: me.name } },
+          })
+          // o mundo começa só com os NPCs; os personagens entram quando os jogadores chegam
+          const batch = writeBatch(db!)
+          for (const t of INITIAL_TOKENS.filter((t) => !t.ownerId)) batch.set(doc(db!, 'campaigns', c.id, 'tokens', t.id), t)
+          await batch.commit()
+          return c
+        }
+        set({ campaigns: [c, ...get().campaigns] })
+        return c
+      },
+
+      joinCampaign: async (code) => {
+        const clean = code.trim().toUpperCase()
+        if (!/^[A-Z]{2,4}-[A-Z0-9]{4}$/.test(clean)) return null
+        if (ONLINE) {
+          const me = get().profile!
+          const snap = await getDocs(query(collection(db!, 'campaigns'), where('code', '==', clean), limit(1)))
+          if (snap.empty) return null
+          const d = snap.docs[0]
+          const x = d.data()
+          if (!x.memberIds?.includes(me.id))
+            await updateDoc(d.ref, { memberIds: arrayUnion(me.id), [`members.${me.id}`]: { role: 'player', name: me.name } })
+          return {
+            id: d.id,
+            name: x.name,
+            description: x.description ?? '',
+            code: x.code,
+            cover: x.cover ?? 0,
+            role: x.ownerId === me.id ? 'gm' : 'player',
+            characterId: x.members?.[me.id]?.characterId,
+            createdAt: x.createdAt ?? 0,
+          }
+        }
+        const found = get().campaigns.find((c) => c.code === clean)
+        if (found) return found
+        const c: Campaign = {
+          id: uid(),
+          name: `Mesa ${clean}`,
+          description: 'Campanha em que você entrou com um código.',
+          code: clean,
+          cover: Math.floor(Math.random() * COVERS.length),
+          role: 'player',
+          createdAt: Date.now(),
+        }
+        set({ campaigns: [c, ...get().campaigns] })
+        return c
+      },
+
+      deleteCampaign: async (id) => {
+        if (ONLINE) {
+          const me = get().profile!
+          const c = get().campaigns.find((x) => x.id === id)
+          if (c?.role === 'gm') await deleteDoc(doc(db!, 'campaigns', id))
+          else await updateDoc(doc(db!, 'campaigns', id), { memberIds: arrayRemove(me.id) }) // jogador só sai
+          return
+        }
+        set({ campaigns: get().campaigns.filter((c) => c.id !== id) })
+      },
+      setCampaignCharacter: async (campaignId, characterId) => {
+        if (ONLINE) {
+          await updateDoc(doc(db!, 'campaigns', campaignId), { [`members.${get().profile!.id}.characterId`]: characterId })
+          return
+        }
+        set({ campaigns: get().campaigns.map((c) => (c.id === campaignId ? { ...c, characterId } : c)) })
+      },
+      touchCampaign: (id) => {
+        if (ONLINE) {
+          void updateDoc(doc(db!, 'campaigns', id), { [`members.${get().profile!.id}.lastPlayed`]: Date.now() }).catch(() => {})
+          return
+        }
+        set({ campaigns: get().campaigns.map((c) => (c.id === id ? { ...c, lastPlayed: Date.now() } : c)) })
+      },
+    }),
+    {
+      name: 'vtt-conta',
+      storage: createJSONStorage(() => {
+        try {
+          localStorage.setItem('__t', '1')
+          localStorage.removeItem('__t')
+          return {
+            getItem: (k: string) => localStorage.getItem(k),
+            removeItem: (k: string) => localStorage.removeItem(k),
+            setItem: (k: string, v: string) => {
+              try {
+                localStorage.setItem(k, v)
+              } catch {
+                window.dispatchEvent(new CustomEvent('vtt-armazenamento-cheio'))
+              }
+            },
+          }
+        } catch {
+          const mem = new Map<string, string>()
+          return { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) }
+        }
+      }),
+      // online: os dados vêm do banco; nada fica salvo no navegador
+      partialize: (s) => (ONLINE ? {} : { profile: s.profile, characters: s.characters, campaigns: s.campaigns }),
+    },
+  ),
+)
+
+// Online: acompanha o login (inclusive ao recarregar a página).
+if (ONLINE) {
+  onAuthStateChanged(auth!, async (user) => {
+    if (!user) {
+      useAccount.setState({ profile: null, ready: true })
+      return
+    }
+    let name = user.displayName ?? user.email?.split('@')[0] ?? 'Jogador'
+    let color = COLORS[0]
+    try {
+      const snap = await getDoc(doc(db!, 'users', user.uid))
+      if (snap.exists()) {
+        name = snap.data().name ?? name
+        color = snap.data().color ?? color
+      }
+    } catch {
+      /* sem perfil salvo ainda: usa o nome da conta */
+    }
+    useAccount.setState({ profile: { id: user.uid, name, email: user.email ?? '', color }, ready: true })
+    listenUser(user.uid, (p) => useAccount.setState(p))
+  })
+}

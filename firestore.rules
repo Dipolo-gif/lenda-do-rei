@@ -1,0 +1,34 @@
+rules_version = '2';
+// Regras do Firestore da mesa virtual (cole no console: Firestore → Regras → Publicar).
+// - users/{uid}: perfil público para quem está logado; só o dono escreve.
+// - users/{uid}/characters: só o dono lê e escreve.
+// - campaigns/{id}: qualquer logado pode procurar pelo código; membros editam;
+//   quem não é membro só pode SE ADICIONAR (entrar com código); só o dono apaga.
+// - campaigns/{id}/tokens e /events: só membros.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function logado() { return request.auth != null; }
+    function membro(cid) {
+      return logado() && request.auth.uid in get(/databases/$(database)/documents/campaigns/$(cid)).data.memberIds;
+    }
+    match /users/{uid} {
+      allow read: if logado();
+      allow write: if logado() && request.auth.uid == uid;
+      match /characters/{cid} {
+        allow read, write: if logado() && request.auth.uid == uid;
+      }
+    }
+    match /campaigns/{cid} {
+      allow read: if logado();
+      allow create: if logado() && request.resource.data.ownerId == request.auth.uid;
+      allow update: if logado() && (
+        request.auth.uid in resource.data.memberIds ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'members'])
+          && request.auth.uid in request.resource.data.memberIds));
+      allow delete: if logado() && resource.data.ownerId == request.auth.uid;
+      match /{sub=**} {
+        allow read, write: if membro(cid);
+      }
+    }
+  }
+}
