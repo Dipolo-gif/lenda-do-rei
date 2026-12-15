@@ -121,7 +121,7 @@ export function authError(e: unknown) {
     return 'E-mail ou senha incorretos.'
   if (code.includes('email-already-in-use')) return 'Já existe uma conta com esse e-mail. Use "Entrar".'
   if (code.includes('weak-password')) return 'A senha precisa ter pelo menos 6 caracteres.'
-  if (code.includes('invalid-email')) return 'E-mail inválido.'
+  if (code.includes('invalid-email') || code.includes('missing-email')) return 'E-mail inválido.'
   if (code.includes('too-many-requests')) return 'Muitas tentativas. Espere um pouco e tente de novo.'
   if (code.includes('network')) return 'Sem conexão com a internet.'
   if (code.includes('permission-denied')) return 'Sem permissão. Confira as Regras do Firestore.'

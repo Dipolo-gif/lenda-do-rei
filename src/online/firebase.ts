@@ -9,6 +9,8 @@ export const ONLINE = !!FIREBASE_CONFIG && import.meta.env.VITE_OFFLINE !== '1'
 
 const app = ONLINE ? initializeApp(FIREBASE_CONFIG!) : null
 export const auth = app ? getAuth(app) : null
+// e-mails do Firebase (como o de recuperar senha) em português
+if (auth) auth.languageCode = 'pt-BR'
 export const db = app
   ? initializeFirestore(app, {
       ignoreUndefinedProperties: true, // campos vazios simplesmente não vão pro banco
