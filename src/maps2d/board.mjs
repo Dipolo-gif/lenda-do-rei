@@ -7,10 +7,34 @@ export function positionOnPath(path,elapsed,speed=3.4){
   let distance=elapsed*speed/1000
   for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)
-    if(distance<length)return {x:a.x+dx*distance/length,y:a.y+dy*distance/length,moving:true,left:dx<0}
+    if(distance<length)return {x:a.x+dx*distance/length,y:a.y+dy*distance/length,moving:true,left:dx<0,dx:dx/length,dy:dy/length}
     distance-=length
   }
   return path.at(-1)
+}
+/** Número fixo por token, para cada boneco ter o próprio ritmo. */
+function seedOf(id){let h=0;for(let i=0;i<id.length;i++)h=(h*31+id.charCodeAt(i))|0;return (h>>>0)%1000/1000}
+const smooth=t=>t*t*(3-2*t)
+/**
+ * Vida dos NPCs parados: alguns dão uns passos para lá e para cá perto do lugar,
+ * os guardas e a realeza ficam firmes e só olham para os lados.
+ * Só visual: a posição do token na mesa não muda.
+ */
+export function ambient(t,time){
+  const seed=seedOf(t.id)
+  if(t.ownerId)return {dx:0,dy:0}
+  const firm=/guarda|capit|rei\b|rainha|sentinela/i.test(t.name)
+  const cycle=9000+seed*7000, k=((time+seed*cycle)%cycle)/cycle
+  if(firm)return {dx:0,dy:0,left:k>.5}
+  // ida (k .1→.35), pausa, volta (k .6→.85), pausa
+  const reach=.32
+  let dx=0,moving=false,left=false
+  if(k<.1)dx=0
+  else if(k<.35){dx=reach*smooth((k-.1)/.25);moving=true}
+  else if(k<.6)dx=reach
+  else if(k<.85){dx=reach*(1-smooth((k-.6)/.25));moving=true;left=true}
+  if(seed>.5){dx=-dx;left=moving?!left:false}
+  return {dx,dy:0,moving,left,stroll:true}
 }
 export function prepare(s,img,makeCanvas){
   const margin=Math.max(s.margin||0,2)*T
@@ -90,16 +114,52 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
   for(const {token:t,pos,portrait} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
     const [x,y]=xy(pos)
     const selected=state.menuTokenId===t.id||drag?.id===t.id||same(t.pos,hover)
-    const phase=(time*.005+x*.2)
-    const bob=pos.moving?3*Math.abs(Math.sin(time*.016)):Math.round(Math.sin(phase))
+    const seed=seedOf(t.id)
+    // passos: um "passo" a cada meia volta do seno; NPC passeando anda mais devagar
+    const pace=pos.stroll?.009:.016
+    const step=time*pace+seed*7
+    const swing=Math.sin(step)
+    let hop=0,tilt=0,sx=1,sy=1
+    if(pos.moving){
+      hop=(pos.stroll?1.6:4)*Math.abs(swing)
+      tilt=(pos.stroll?.05:.1)*swing
+      const land=1-Math.min(1,Math.abs(swing)*3) // perto de 1 quando o pé toca o chão
+      sx=1+.06*land;sy=1-.07*land
+    }else{
+      const breath=Math.sin(time*.0025+seed*9)
+      sy=1+.022*breath;sx=1-.012*breath
+    }
+    // chegou por um portal: pulinho de comemoração
+    const arrived=state.arrivals?.[t.id]
+    const age=arrived?time-arrived:Infinity
+    if(age<1100){
+      const j=Math.max(0,Math.sin(Math.min(1,age/550)*Math.PI))
+      hop+=12*j
+      if(age<550){sy*=1+.08*j;sx*=1-.05*j}
+    }
     c.save()
     if(t.hidden)c.globalAlpha=.62
-    ellipse(c,x,y+16,17,5,'#2b102c80')
+    // sombra encolhe quando o boneco sobe
+    const shade=1-Math.min(.35,hop/30)
+    ellipse(c,x,y+16,17*shade,5*shade,'#2b102c80')
     if(selected||t.ownerId){
+      ellipse(c,x,y+16,17,5,'#0000')
       c.strokeStyle=selected?'#fff6b9':t.color;c.lineWidth=2;c.stroke()
     }
-    c.save();c.translate(x,y+18-bob)
-    if(pos.left)c.scale(-1,1)
+    // poeirinha atrás dos pés a cada passo
+    if(pos.moving&&!pos.stroll&&!s.indoor){
+      const k=((step%Math.PI)+Math.PI)%Math.PI/Math.PI
+      const bx=-(pos.dx??(pos.left?-1:1)),by=-(pos.dy??0)
+      for(let i=0;i<2;i++){
+        const a=(k+i*.5)%1
+        c.globalAlpha=(t.hidden?.62:1)*(1-a)*.75
+        ellipse(c,x+bx*(6+14*a)+(i?4:-4),y+15+by*(4+8*a)-3*a,2.5+3.5*a,1.8+2.2*a,'#fff8e6')
+      }
+      c.globalAlpha=t.hidden?.62:1
+    }
+    c.save();c.translate(x,y+18-hop)
+    c.rotate(tilt)
+    c.scale(pos.left?-sx:sx,sy)
     if(t.image&&portrait?.naturalWidth){
       const factor=Math.min(46/portrait.naturalWidth,56/portrait.naturalHeight)
       const w=portrait.naturalWidth*factor,h=portrait.naturalHeight*factor
@@ -109,6 +169,15 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
       sprite(c,img,id,0,0,56,56)
     }
     c.restore()
+    // brilhos da comemoração
+    if(age<900){
+      for(let i=0;i<7;i++){
+        const a=i/7*Math.PI*2+seed*6, r=10+age*.04
+        c.globalAlpha=(1-age/900)*(t.hidden?.62:1)
+        c.fillStyle=i%2?'#fff3a6':'#ffd35a'
+        c.fillRect(x+Math.cos(a)*r-1.5,y-22+Math.sin(a)*r*.7-age*.015-1.5,3,3)
+      }
+    }
     c.restore()
   }
   const ruler=state.ruler

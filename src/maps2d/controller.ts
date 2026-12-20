@@ -3,7 +3,7 @@ import { screen2D } from '../lib/labels'
 import { canControl, checkMove, WALK_SPEED } from '../lib/rules'
 import { playerToken, useGame, visibleTo } from '../store/useGame'
 import type { GridPos, Scene } from '../types'
-import { drawWorld, positionOnPath, prepare, T, type Actor, type Preview } from './board.mjs'
+import { ambient, drawWorld, positionOnPath, prepare, T, type Actor, type Position, type Preview } from './board.mjs'
 
 type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -91,8 +91,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     for (const token of Object.values(s.tokens)) {
       if (token.sceneId !== scene.id || !visibleTo(s.viewer,token)) continue
       const walk = walks.get(token.id)
-      const pos = walk ? positionOnPath(walk.path, time-walk.start, WALK_SPEED) : token.pos
-      if (walk && !('moving' in pos && pos.moving)) walks.delete(token.id)
+      let pos: Position = walk ? positionOnPath(walk.path, time-walk.start, WALK_SPEED) : token.pos
+      if (walk && !pos.moving) walks.delete(token.id)
+      // parado: NPCs passeiam um pouco e olham em volta (só na tela)
+      if (!pos.moving && token.id !== gesture?.id && token.id !== s.menuTokenId) {
+        const a = ambient(token, time)
+        pos = { ...pos, x: pos.x + a.dx, y: pos.y + a.dy, moving: a.moving, left: a.left, stroll: a.stroll }
+      }
       if (walk && token.id === owner?.id && !gesture) {
         const p = screen(pos)
         if (p.x < 80 || p.x > width-80 || p.y < 105 || p.y > height-80) {
