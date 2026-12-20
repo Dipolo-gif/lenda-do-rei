@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { anchors, view } from '../lib/labels'
+import { anchors, screen2D, view } from '../lib/labels'
 import { canControl } from '../lib/rules'
 import { useGame, useViewSceneId, visibleTo } from '../store/useGame'
 import { gridDistance } from '../components/GroundTools'
@@ -20,13 +20,19 @@ export function LabelsLayer() {
   const allTokens = useGame((s) => s.tokens)
   const els = useRef(new Map<string, HTMLDivElement>())
 
-  // Loop: projeta cada âncora 3D para a tela.
+  // As duas vistas compartilham os mesmos rótulos, condições e barras de vida.
   useEffect(() => {
     let raf = 0
     const v = new THREE.Vector3()
     const tick = () => {
       const { camera, canvas } = view
-      if (camera && canvas) {
+      if (useGame.getState().map2D) {
+        els.current.forEach((el, id) => {
+          const p = screen2D.get(id)
+          el.style.visibility = p ? 'visible' : 'hidden'
+          if (p) el.style.transform = 'translate(-50%, -50%) translate(' + p.x + 'px,' + p.y + 'px)'
+        })
+      } else if (camera && canvas) {
         const r = canvas.getBoundingClientRect()
         els.current.forEach((el, id) => {
           const obj = anchors.get(id)
@@ -55,7 +61,7 @@ export function LabelsLayer() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       {scene.portals.map((p) => {
-        const inside = Object.values(allTokens).filter((t) => t.sceneId === p.targetScene && t.ownerId)
+        const inside = Object.values(allTokens).filter((t) => t.sceneId === p.targetScene && t.ownerId && visibleTo(viewer, t))
         return (
           <div key={p.id} ref={reg(`portal:${p.id}`)} className="absolute top-0 left-0" style={{ visibility: 'hidden' }}>
             <div className="flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-gold-soft shadow ring-1 ring-gold/30">

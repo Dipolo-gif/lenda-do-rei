@@ -1,7 +1,15 @@
 # VTT Diorama (protótipo, etapas 1 e 2 + visual)
 
-Mesa virtual de RPG em 3D isométrico com mapas conectados por portais.
+Mesa virtual de RPG com mapas em pixel art 2D e opção de vista 3D isométrica.
 Cada jogador só vê a cena onde o próprio token está (phasing).
+
+## Mapas 2D
+
+Arraste seu personagem até o anel dourado e solte. Ele percorre o caminho e entra na cena de destino. Para voltar, use o portal de saída. O Mestre permanece na cena que está acompanhando.
+
+O botão **3D** da barra de ferramentas troca a vista local. Clique em **2D** para voltar. A escolha não altera a campanha, os tokens ou a tela de outros jogadores. As duas vistas usam o mesmo estado, os mesmos mapas e as mesmas regras de movimento.
+
+O módulo `src/maps2d` desenha o cenário em uma camada estática e anima personagens, luzes, água e portais por cima dela. A folha de sprites original `valdoria.webp` tem 4 colunas e 8 linhas de 128 px. Rode `node tools/test-maps2d.mjs` após instalar as dependências para testar os portais e a visibilidade.
 
 ## Online (Firebase + Vercel)
 
@@ -36,7 +44,7 @@ Use os botões **A / B / C / Mestre** no canto superior esquerdo. Eles simulam q
 2. Troque para **B**: a vila continua igual e o A sumiu da rua. A plaquinha da porta mostra uma bolinha vermelha (tem alguém lá dentro).
 3. Troque para **Mestre**: a barra "Cenas ativas" mostra quantos jogadores estão em cada mapa. Clique para alternar entre eles. O Mestre move qualquer token, inclusive NPCs.
 
-Controles: **Q/E** giram a câmera 90°, a **roda do mouse** dá zoom e **arrastar no vazio** move o mapa.
+Controles: **Q/E** giram a câmera 90° na vista 3D, a **roda do mouse** dá zoom e **arrastar no vazio** move o mapa.
 O botão **Dia/Noite** troca a iluminação (lampiões e vaga-lumes à noite) e **Gráficos: Alto/Leve** liga ou desliga a sombra de contato (AO) para PCs mais fracos.
 
 Ao arrastar um token aparece a **prévia do caminho** (pontilhado). Ao soltar, o personagem anda casa por casa desviando de paredes e objetos. Ele comemora quando chega em outra cena.

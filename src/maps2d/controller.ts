@@ -1,0 +1,229 @@
+import { samePos } from '../lib/grid'
+import { screen2D } from '../lib/labels'
+import { canControl, checkMove, WALK_SPEED } from '../lib/rules'
+import { playerToken, useGame, visibleTo } from '../store/useGame'
+import type { GridPos, Scene } from '../types'
+import { drawWorld, positionOnPath, prepare, T, type Actor, type Preview } from './board.mjs'
+
+type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos }
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
+const state = useGame.getState
+
+/** All input and labels use the same grid transform, in CSS pixels, regardless of DPR. */
+export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLImageElement) {
+  const ctx = canvas.getContext('2d')!
+  const cache = prepare(scene, image, (width, height) => Object.assign(document.createElement('canvas'), { width, height }))
+  const walks = new Map<string, { path: GridPos[]; start: number }>()
+  const portraits = new Map<string, HTMLImageElement>()
+  const pointers = new Map<number, GridPos>()
+  const initial = state()
+  const owner = initial.viewer.kind === 'player' ? playerToken(initial.tokens, initial.viewer.playerId) : null
+  let actors: Actor[] = []
+  let hover: GridPos | undefined, preview: Preview | undefined, gesture: Gesture | undefined
+  let frame = 0, last = -Infinity, ratio = 1, scale = 1, left = 0, top = 0
+  let width = 0, height = 0, chat = false
+  let focus = initial.viewer.kind === 'gm' && initial.focus?.sceneId === scene.id ? initial.focus : null
+  let pinch = 0
+  const center = (pos: GridPos) => {
+    left = width / 2 - (pos.x + .5) * scale
+    top = height / 2 - (pos.y + .5) * scale
+  }
+  const screen = (p: GridPos) => ({ x: left + (p.x + .5) * scale, y: top + (p.y + .5) * scale })
+  const grid = (p: GridPos) => ({ x: Math.floor((p.x-left)/scale), y: Math.floor((p.y-top)/scale) })
+  const local = (e: MouseEvent) => {
+    const r = canvas.getBoundingClientRect()
+    return { x: e.clientX-r.left, y: e.clientY-r.top }
+  }
+  const bound = () => {
+    left = clamp(left, width/2-scene.width*scale, width/2)
+    top = clamp(top, height/2-scene.depth*scale, height/2)
+  }
+  const resize = () => {
+    const w = canvas.clientWidth, h = canvas.clientHeight
+    chat = state().chatOpen && w >= 700
+    width = Math.max(1, w - (chat ? 344 : 0))
+    height = Math.max(1, h)
+    ratio = Math.min(2, window.devicePixelRatio || 1)
+    canvas.width = Math.round(w * ratio)
+    canvas.height = Math.round(h * ratio)
+    const fit = Math.min((width-(w < 700 ? 8 : 70))/(scene.width+1), (height-115)/(scene.depth+2))
+    scale = clamp(fit, scene.indoor ? 26 : 44, scene.indoor ? 108 : 76)
+    const middle = { x: (scene.width-1)/2, y: (scene.depth-1)/2 }
+    const start = owner?.pos ?? (scene.id === 'mapa_capital' ? { x: 24, y: 32 } : middle)
+    const active = owner && state().tokens[owner.id]
+    center(scene.indoor && scale <= fit ? middle : active?.pos ?? start)
+    if (scene.indoor && scale <= fit) top += scale*.5 + (w >= 700 ? 25 : 0)
+    if (focus) center(focus.pos)
+    bound()
+  }
+  const zoom = (p: GridPos, factor: number) => {
+    const next = clamp(scale*factor, 14, 154)
+    left = p.x - (p.x-left)*next/scale
+    top = p.y - (p.y-top)*next/scale
+    scale = next
+    bound()
+  }
+  const observe = new ResizeObserver(resize)
+  observe.observe(canvas)
+  resize()
+  // Ignore old paths on mount. Subscribe only to new moves, including remote ones.
+  const unsubscribe = useGame.subscribe((s, prev) => {
+    if (s.walks !== prev.walks) for (const [id, path] of Object.entries(s.walks)) {
+      if (path === prev.walks[id]) continue
+      if (path.length > 1 && s.tokens[id]?.sceneId === scene.id) walks.set(id, { path, start: performance.now() })
+      else walks.delete(id)
+    }
+    if (s.focus !== prev.focus && s.focus?.sceneId === scene.id) {
+      focus = s.focus
+      center(s.focus.pos)
+      bound()
+    }
+    if (s.tool !== prev.tool) gesture = preview = undefined
+  })
+  const draw = (time: number) => {
+    frame = requestAnimationFrame(draw)
+    const s = state()
+    if (time-last < (s.hiQuality ? 16 : 32)) return
+    last = time
+    if (chat !== (s.chatOpen && canvas.clientWidth >= 700)) resize()
+    actors = []
+    for (const token of Object.values(s.tokens)) {
+      if (token.sceneId !== scene.id || !visibleTo(s.viewer,token)) continue
+      const walk = walks.get(token.id)
+      const pos = walk ? positionOnPath(walk.path, time-walk.start, WALK_SPEED) : token.pos
+      if (walk && !('moving' in pos && pos.moving)) walks.delete(token.id)
+      if (walk && token.id === owner?.id && !gesture) {
+        const p = screen(pos)
+        if (p.x < 80 || p.x > width-80 || p.y < 105 || p.y > height-80) {
+          left += p.x < 80 ? 80-p.x : Math.min(0,width-80-p.x)
+          top += p.y < 105 ? 105-p.y : Math.min(0,height-80-p.y)
+          bound()
+        }
+      }
+      let portrait = portraits.get(token.id)
+      if (token.image && portrait?.getAttribute('src') !== token.image) {
+        portrait = new Image()
+        portrait.src = token.image
+        portraits.set(token.id, portrait)
+      }
+      actors.push({ token, pos, portrait })
+    }
+    screen2D.clear()
+    for (const {token,pos} of actors) {
+      const p = screen(pos)
+      if (scale >= 37 || token.ownerId || token.id === s.menuTokenId || (hover && samePos(token.pos,hover)))
+        screen2D.set('token:'+token.id, {x:p.x, y:p.y-.8*scale-12})
+    }
+    for (const portal of scene.portals) {
+      const p = screen(portal.at)
+      screen2D.set('portal:'+portal.id, {x:clamp(p.x, 64, width-64), y:p.y+.39*scale+8})
+      if (p.x < 0 || p.x > width) screen2D.delete('portal:'+portal.id)
+    }
+    if (s.ruler?.sceneId === scene.id) {
+      const p = screen(s.ruler.to)
+      screen2D.set('ruler:end',{ x:p.x, y:p.y-24 })
+    }
+    ctx.resetTransform()
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    ctx.setTransform(ratio*scale/T,0,0,ratio*scale/T,left*ratio,top*ratio)
+    drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview)
+  }
+  frame = requestAnimationFrame(draw)
+  const hit = (point: GridPos) => actors.slice().reverse().find(a => {
+    const p = screen(a.pos)
+    return Math.abs(point.x-p.x)<scale*.45 && point.y>=p.y-.7*scale && point.y<=p.y+.44*scale
+  })
+  const down = (e: PointerEvent) => {
+    const s = state()
+    if (!s.started || s.fade !== 'idle' || (e.button !== 0 && e.button !== 2)) return
+    const start = local(e)
+    canvas.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId,start)
+    if (pointers.size>1) {
+      const [a,b] = pointers.values()
+      pinch = distance(a,b)
+      gesture = preview = undefined
+      return
+    }
+    const at = grid(start)
+    if (s.tool === 'ping' && !e.button) {
+      s.ping(scene.id,(start.x-left)/scale-scene.width/2,(start.y-top)/scale-scene.depth/2)
+      return
+    }
+    const ruler = s.tool === 'ruler' && !e.button ? at : undefined
+    const token = !e.button && !ruler ? hit(start)?.token : undefined
+    gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler }
+    if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:ruler})
+    if (!token) s.openMenu(null)
+  }
+  const move = (e: PointerEvent) => {
+    const p = local(e), s = state()
+    hover = grid(p)
+    canvas.style.cursor = s.tool !== 'move' ? 'crosshair' : gesture ? 'grabbing' : hit(p) ? 'grab' : 'default'
+    if (!pointers.has(e.pointerId)) return
+    pointers.set(e.pointerId,p)
+    if (pointers.size>=2) {
+      const [a,b] = pointers.values()
+      const d = distance(a,b)
+      if (pinch && d) zoom({x:(a.x+b.x)/2,y:(a.y+b.y)/2},d/pinch)
+      pinch = d
+      return
+    }
+    if (!gesture) return
+    if (distance(p,gesture.start)>=5) gesture.moved=true
+    if (!gesture.moved) return
+    const {id,ruler,start,offset} = gesture
+    if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:hover})
+    else if (id) {
+      const t = s.tokens[id]
+      if (t?.sceneId === scene.id && canControl(s.viewer,t) && !walks.has(id) && (!preview || !samePos(preview.to,hover)))
+        preview = {id,to:hover,check:checkMove(s.tokens,scene,id,hover)}
+    } else {
+      left = offset.x+p.x-start.x
+      top = offset.y+p.y-start.y
+      bound()
+    }
+  }
+  const end = (e: PointerEvent) => {
+    if (!pointers.delete(e.pointerId)) return
+    const s = state(), id = gesture?.id
+    if (e.type === 'pointerup' && id && s.tokens[id]?.sceneId === scene.id && visibleTo(s.viewer,s.tokens[id])) {
+      const p = local(e), t = s.tokens[id]
+      if (!gesture!.moved && distance(p,gesture!.start)<5) s.openMenu(id)
+      else if (canControl(s.viewer,t) && !walks.has(id) && !samePos(grid(p),t.pos) && !scene.portals.some(portal=>samePos(portal.at,t.pos)))
+        s.moveToken(id,grid(p))
+    }
+    gesture = preview = hover = undefined
+    canvas.style.cursor = 'default'
+  }
+  const events = new AbortController()
+  const opts = {signal:events.signal}
+  canvas.addEventListener('pointerdown',down,opts)
+  canvas.addEventListener('pointermove',move,opts)
+  for (const event of ['pointerup','pointercancel','lostpointercapture'] as const)
+    canvas.addEventListener(event,end,opts)
+  canvas.addEventListener('pointerleave',()=>{hover=undefined},opts)
+  canvas.addEventListener('contextmenu',e=>e.preventDefault(),opts)
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault()
+    zoom(local(e),Math.exp(-e.deltaY*.0015))
+  },{...opts,passive:false})
+  const debug = window as unknown as Record<string,unknown>
+  if (location.search.includes('debug')) debug.__vtt = {
+    game: useGame, checkMove, SCENES: state().scenes,
+    screenOf: (_sceneId:string,p:GridPos) => {
+      const a=screen(p), r=canvas.getBoundingClientRect()
+      return {x:a.x+r.left,y:a.y+r.top}
+    },
+  }
+  return () => {
+    events.abort()
+    cancelAnimationFrame(frame)
+    unsubscribe()
+    observe.disconnect()
+    screen2D.clear()
+    cache.layer.width = 0
+    if (location.search.includes('debug')) delete debug.__vtt
+  }
+}

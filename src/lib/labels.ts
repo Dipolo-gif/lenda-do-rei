@@ -5,6 +5,7 @@ import type * as THREE from 'three'
 // (ui/LabelsLayer) projeta cada âncora na tela a cada frame.
 // Mais leve que um <Html> por objeto e sem bugs de montagem.
 
+export const screen2D = new Map<string, { x: number; y: number }>()
 export const anchors = new Map<string, THREE.Object3D>()
 export const view: { camera: THREE.Camera | null; canvas: HTMLCanvasElement | null } = { camera: null, canvas: null }
 

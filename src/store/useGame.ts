@@ -28,6 +28,7 @@ type GameState = {
   fade: 'idle' | 'out' | 'in'
   toast: string | null
   night: boolean // dia/noite (só o Mestre controla)
+  map2D: boolean // preferência local, independente da campanha
   hiQuality: boolean // sombras suaves + oclusão de ambiente
   arrivals: Record<string, number> // token → hora em que passou por um portal (para comemorar)
   walks: Record<string, GridPos[]> // último caminho de cada token (a animação segue ele)
@@ -120,6 +121,7 @@ export const useGame = create<GameState>((set, get) => {
     fade: 'idle',
     toast: null,
     night: false,
+    map2D: true,
     hiQuality: true,
     arrivals: {},
     walks: {},

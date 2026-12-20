@@ -1,0 +1,19 @@
+import type { GridPos, Scene, Token } from '../types'
+import type { MoveCheck } from '../lib/rules'
+import type { useGame } from '../store/useGame'
+
+export const T: number
+export type Position = GridPos & { moving?: boolean; left?: boolean }
+export type Actor = { token: Token; pos: Position; portrait?: HTMLImageElement }
+export type Preview = { id: string; to: GridPos; check: MoveCheck }
+export function positionOnPath(path: GridPos[], elapsed: number, speed: number): Position
+export function prepare(scene: Scene, image: HTMLImageElement, makeCanvas: (w: number, h: number) => HTMLCanvasElement): {
+  layer: HTMLCanvasElement
+  margin: number
+  lights: { x: number; y: number; kind: string }[]
+  waves: GridPos[]
+}
+export function drawWorld(
+  ctx: CanvasRenderingContext2D, scene: Scene, cache: ReturnType<typeof prepare>, image: HTMLImageElement,
+  state: ReturnType<typeof useGame.getState>, actors: Actor[], time: number, hover?: GridPos, drag?: Preview
+): void

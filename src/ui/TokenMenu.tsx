@@ -2,7 +2,7 @@ import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, X } fro
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { shrinkImage } from '../lib/images'
-import { anchors, view } from '../lib/labels'
+import { anchors, screen2D, view } from '../lib/labels'
 import { canControl } from '../lib/rules'
 import { useGame } from '../store/useGame'
 import type { Token } from '../types'
@@ -37,11 +37,12 @@ function Floating({ token, onClose }: { token: Token; onClose: () => void }) {
     const tick = () => {
       const el = ref.current
       const obj = anchors.get(`token:${token.id}`)
-      if (el && obj && view.camera && view.canvas) {
-        const r = view.canvas.getBoundingClientRect()
-        obj.getWorldPosition(v).project(view.camera)
-        const x = ((v.x + 1) / 2) * r.width
-        const y = ((1 - v.y) / 2) * r.height
+      const point = screen2D.get('token:' + token.id)
+      if (el && (point || (obj && view.camera && view.canvas))) {
+        const r = (point ? el.parentElement! : view.canvas!).getBoundingClientRect()
+        if (!point) obj!.getWorldPosition(v).project(view.camera!)
+        const x = point?.x ?? ((v.x + 1) / 2) * r.width
+        const y = point?.y ?? ((1 - v.y) / 2) * r.height
         // à direita do token; se não couber, à esquerda. Sempre dentro da tela.
         const w = el.offsetWidth
         const h = el.offsetHeight
@@ -189,7 +190,7 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
         )}
         {edit && token.image && (
           <button className="btn text-xs" onClick={() => update(token.id, { image: undefined })}>
-            <Box size={15} /> Usar 3D
+            <Box size={15} /> Usar personagem
           </button>
         )}
         {gm && (
