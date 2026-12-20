@@ -2,7 +2,7 @@ import type { CharacterId, ModelId } from '../lib/catalog'
 import type { GridPos, Piece, Scene, Token } from '../types'
 import { MapBuilder, m, room } from './builder'
 
-// ─── Capital: Cidade Real de Valdória ────────────────────────────────
+// ─── Capital: Cidade Real de Cuthullus ────────────────────────────────
 // 49×40 casas, cercada por muralha, cortada por um rio com 3 pontes.
 // Norte: castelo, catedral, quartel, campo de tiro, Torre do Mago.
 // Sul: praça do mercado, taverna, ferraria, bairros, moinho e plantações.
@@ -155,7 +155,7 @@ for (const [x, y] of [[10, 19], [30, 20], [36, 19], [15, 20]]) b.pieces.push({ k
 
 export const capital: Scene = {
   id: CAPITAL_ID,
-  name: 'Valdória, a Capital',
+  name: 'Cuthullus, a Capital',
   width: W,
   depth: D,
   margin: 6,

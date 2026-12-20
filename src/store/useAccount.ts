@@ -124,7 +124,7 @@ function demoCampaigns(): Campaign[] {
   return [
     {
       id: 'demo-valdoria',
-      name: 'As Crônicas de Valdória',
+      name: 'As Crônicas de Cuthullus',
       description: 'A capital, a Vila de Pedraforte e seus segredos. Você é o Mestre.',
       code: 'VALD-2026',
       cover: 0,

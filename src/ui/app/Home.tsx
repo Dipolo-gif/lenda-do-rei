@@ -13,7 +13,7 @@ export function Home({ onPlay }: { onPlay: (c: Campaign) => void }) {
     <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-10 sm:px-6">
       {/* cabeçalho */}
       <header className="flex items-center gap-3">
-        <span className="title text-2xl font-bold text-gold-soft">Valdória</span>
+        <span className="title text-2xl font-bold text-gold-soft">Cuthullus</span>
         <span className="hidden text-xs text-white/40 sm:inline">mesa virtual 3D</span>
         <div className="flex-1" />
         <ProfileMenu />
@@ -261,7 +261,7 @@ function NewCampaign({ onClose, onCreated }: { onClose: () => void; onCreated: (
         </div>
         <label className="mt-3 block text-xs font-semibold text-white/60">
           Nome
-          <input className="inp mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: A Queda de Valdória" autoFocus />
+          <input className="inp mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: A Queda de Cuthullus" autoFocus />
         </label>
         <label className="mt-3 block text-xs font-semibold text-white/60">
           Descrição (opcional)

@@ -132,7 +132,7 @@ export const useGame = create<GameState>((set, get) => {
     panel: 'none',
     chatOpen: typeof window !== 'undefined' && window.innerWidth >= 1100,
     messages: [
-      { id: 'boas-vindas', time: Date.now(), who: 'Mesa', color: '#d9b45a', kind: 'system', text: 'Bem-vindos a Valdória! Use /r 1d20+5 no chat ou a bandeja de dados para rolar.' },
+      { id: 'boas-vindas', time: Date.now(), who: 'Mesa', color: '#d9b45a', kind: 'system', text: 'Bem-vindos a Cuthullus! Use /r 1d20+5 no chat ou a bandeja de dados para rolar.' },
     ],
     lastRoll: null,
     focus: null,
@@ -170,7 +170,7 @@ export const useGame = create<GameState>((set, get) => {
       const night = !get().night
       set({ night })
       getSync()?.campaign({ night })
-      post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: night ? 'A noite caiu sobre Valdória.' : 'O sol nasceu em Valdória.' })
+      post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: night ? 'A noite caiu sobre Cuthullus.' : 'O sol nasceu em Cuthullus.' })
     },
     toggleQuality: () => set((s) => ({ hiQuality: !s.hiQuality })),
     setTool: (tool) => set({ tool, ruler: null }),
