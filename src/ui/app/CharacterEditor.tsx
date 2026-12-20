@@ -1,3 +1,4 @@
+import { CharacterPicker } from '../CharacterPicker'
 import { ImageUp, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { shrinkImage } from '../../lib/images'
@@ -62,6 +63,7 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
               )}
             </button>
             <p className="mt-2 text-[11px] leading-snug text-white/40">Corpo inteiro, fundo transparente (PNG ou WebP). Vira o standee no mapa.</p>
+            <CharacterPicker image={d.image} onSelect={image => set('image', image)} />
             {d.image && (
               <button type="button" className="btn mt-2 h-9 min-h-9 w-full text-xs" onClick={() => set('image', undefined)}>
                 Tirar imagem

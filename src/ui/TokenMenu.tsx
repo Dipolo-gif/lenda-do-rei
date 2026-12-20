@@ -1,3 +1,4 @@
+import { CharacterPicker } from './CharacterPicker'
 import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -177,6 +178,8 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
           {!edit && conds.length === 0 && <span className="col-span-4 text-xs text-white/40">Nenhuma</span>}
         </div>
       </div>
+
+      {edit && <CharacterPicker image={token.image} onSelect={image => update(token.id, { image })} />}
 
       {/* ações */}
       <div className="mt-3 grid grid-cols-2 gap-1.5">

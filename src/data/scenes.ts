@@ -1,3 +1,4 @@
+import { CHARACTER_PRESETS } from './characters'
 import { line, roomWalls } from '../lib/grid'
 import type { Piece, Player, Scene, Token } from '../types'
 import { CAPITAL_ID, CAPITAL_NPCS, CAPITAL_SCENES, CAPITAL_STARTS } from './capital'
@@ -149,10 +150,10 @@ export const PLAYERS: Player[] = [
 ]
 
 const PLAYER_TOKENS: Token[] = [
-  { id: 't_a', ownerId: 'A', name: 'A · Cavaleiro', color: '#e0533d', model: 'knight', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.A },
-  { id: 't_b', ownerId: 'B', name: 'B · Maga', color: '#3d8fe0', model: 'mage', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.B },
-  { id: 't_c', ownerId: 'C', name: 'C · Ladina', color: '#e0b83d', model: 'rogue', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.C },
-  { id: 't_d', ownerId: 'D', name: 'D · Elfa', color: '#4fc38a', model: 'elfa', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.D },
+  { id: 't_a', ownerId: 'A', name: CHARACTER_PRESETS[0].name, image: CHARACTER_PRESETS[0].image, color: '#e0533d', model: 'knight', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.A },
+  { id: 't_b', ownerId: 'B', name: CHARACTER_PRESETS[1].name, image: CHARACTER_PRESETS[1].image, color: '#3d8fe0', model: 'mage', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.B },
+  { id: 't_c', ownerId: 'C', name: CHARACTER_PRESETS[2].name, image: CHARACTER_PRESETS[2].image, color: '#e0b83d', model: 'rogue', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.C },
+  { id: 't_d', ownerId: 'D', name: CHARACTER_PRESETS[3].name, image: CHARACTER_PRESETS[3].image, color: '#4fc38a', model: 'elfa', sceneId: CAPITAL_ID, pos: CAPITAL_STARTS.D },
 ]
 
 const PLAYER_HP: Record<string, number> = { t_a: 28, t_b: 18, t_c: 21, t_d: 16 }
