@@ -18,7 +18,7 @@ import { Portrait, Sheet, useIsMobile } from './common'
 
 /**
  * Barra de ferramentas (estilo Owlbear): vertical à esquerda no computador,
- * horizontal embaixo no celular. Atalhos: V mover, R régua, P pingar, Q/E girar.
+ * horizontal embaixo no celular. Atalhos: V mover, R régua, P pingar, Q/E girar, WASD andar (2D).
  */
 export function Toolbar() {
   const tool = useGame((s) => s.tool)
@@ -185,6 +185,7 @@ function ScenesPanel({ mobile }: { mobile: boolean }) {
 function HelpPanel({ mobile }: { mobile: boolean }) {
   const close = () => useGame.setState({ panel: 'none' })
   const rows: [string, string][] = [
+    ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
     ['Clicar num token', 'abre o menu (vida, condições…)'],
     ['Arrastar no vazio', 'move o mapa'],

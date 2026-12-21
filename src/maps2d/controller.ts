@@ -9,6 +9,10 @@ type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; r
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
 const state = useGame.getState
+const KEYS: Record<string, [number, number]> = {
+  w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0],
+  arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0],
+}
 
 /** All input and labels use the same grid transform, in CSS pixels, regardless of DPR. */
 export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLImageElement) {
@@ -17,6 +21,9 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const walks = new Map<string, { path: GridPos[]; start: number }>()
   const portraits = new Map<string, HTMLImageElement>()
   const pointers = new Map<number, GridPos>()
+  const facing = new Map<string, boolean>() // para que lado cada boneco olhava quando parou
+  const held = new Set<string>() // teclas de andar seguradas (WASD / setas)
+  let keyTarget: string | null = state().menuTokenId // Mestre: último token que ele clicou
   const initial = state()
   const owner = initial.viewer.kind === 'player' ? playerToken(initial.tokens, initial.viewer.playerId) : null
   let actors: Actor[] = []
@@ -80,6 +87,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       bound()
     }
     if (s.tool !== prev.tool) gesture = preview = undefined
+    if (s.menuTokenId && s.menuTokenId !== prev.menuTokenId) keyTarget = s.menuTokenId
   })
   const draw = (time: number) => {
     frame = requestAnimationFrame(draw)
@@ -98,6 +106,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         const a = ambient(token, time)
         pos = { ...pos, x: pos.x + a.dx, y: pos.y + a.dy, moving: a.moving, left: a.left, stroll: a.stroll }
       }
+      if (pos.moving && !pos.stroll && pos.left !== undefined) facing.set(token.id, pos.left)
+      else if (pos.left === undefined && facing.has(token.id)) pos = { ...pos, left: facing.get(token.id) }
       if (walk && token.id === owner?.id && !gesture) {
         const p = screen(pos)
         if (p.x < 80 || p.x > width-80 || p.y < 105 || p.y > height-80) {
@@ -114,6 +124,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       }
       actors.push({ token, pos, portrait })
     }
+    stepWithKeys()
     screen2D.clear()
     for (const {token,pos} of actors) {
       const p = screen(pos)
@@ -135,6 +146,33 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview)
   }
   frame = requestAnimationFrame(draw)
+  /** Token que o teclado controla: o do jogador; para o Mestre, o selecionado. */
+  const keyToken = () => {
+    const s = state()
+    const t = s.viewer.kind === 'player' ? playerToken(s.tokens, s.viewer.playerId) : keyTarget ? s.tokens[keyTarget] : null
+    return t && t.sceneId === scene.id && canControl(s.viewer, t) ? t : null
+  }
+  /** Segurando WASD/setas: anda uma casa por vez, enquanto a tecla estiver apertada. */
+  const stepWithKeys = () => {
+    if (!held.size) return
+    const s = state()
+    if (!s.started || s.fade !== 'idle') return
+    const t = keyToken()
+    if (!t || walks.has(t.id)) return
+    let dx = 0, dy = 0
+    for (const k of held) { const d = KEYS[k]; if (d) { dx += d[0]; dy += d[1] } }
+    dx = Math.sign(dx); dy = Math.sign(dy)
+    if (!dx && !dy) return
+    const tries: GridPos[] = [{ x: t.pos.x + dx, y: t.pos.y + dy }]
+    if (dx && dy) tries.push({ x: t.pos.x + dx, y: t.pos.y }, { x: t.pos.x, y: t.pos.y + dy }) // diagonal travada: tenta reto
+    for (const to of tries) {
+      if (checkMove(s.tokens, scene, t.id, to).ok) {
+        s.moveToken(t.id, to)
+        return
+      }
+    }
+    if (dx) facing.set(t.id, dx < 0) // bateu na parede: pelo menos vira para o lado
+  }
   const hit = (point: GridPos) => actors.slice().reverse().find(a => {
     const p = screen(a.pos)
     return Math.abs(point.x-p.x)<scale*.45 && point.y>=p.y-.7*scale && point.y<=p.y+.44*scale
@@ -160,7 +198,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const token = !e.button && !ruler ? hit(start)?.token : undefined
     gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler }
     if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:ruler})
-    if (!token) s.openMenu(null)
+    if (!token) { s.openMenu(null); keyTarget = null }
   }
   const move = (e: PointerEvent) => {
     const p = local(e), s = state()
@@ -209,6 +247,15 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   for (const event of ['pointerup','pointercancel','lostpointercapture'] as const)
     canvas.addEventListener(event,end,opts)
   canvas.addEventListener('pointerleave',()=>{hover=undefined},opts)
+  const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable="true"]')
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase()
+    if (!KEYS[k] || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return
+    if (k.startsWith('arrow')) e.preventDefault()
+    held.add(k)
+  }, opts)
+  window.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()) }, opts)
+  window.addEventListener('blur', () => held.clear(), opts)
   canvas.addEventListener('contextmenu',e=>e.preventDefault(),opts)
   canvas.addEventListener('wheel',e=>{
     e.preventDefault()

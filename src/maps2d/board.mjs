@@ -7,7 +7,7 @@ export function positionOnPath(path,elapsed,speed=3.4){
   let distance=elapsed*speed/1000
   for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i],dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)
-    if(distance<length)return {x:a.x+dx*distance/length,y:a.y+dy*distance/length,moving:true,left:dx<0,dx:dx/length,dy:dy/length}
+    if(distance<length)return {x:a.x+dx*distance/length,y:a.y+dy*distance/length,moving:true,left:dx<0?true:dx>0?false:undefined,dx:dx/length,dy:dy/length}
     distance-=length
   }
   return path.at(-1)
@@ -35,6 +35,26 @@ export function ambient(t,time){
   else if(k<.85){dx=reach*(1-smooth((k-.6)/.25));moving=true;left=true}
   if(seed>.5){dx=-dx;left=moving?!left:false}
   return {dx,dy:0,moving,left,stroll:true}
+}
+/**
+ * Desenha o boneco em 3 partes: o corpo e as duas pernas (metades esquerda e direita
+ * da parte de baixo). Andando de lado, as pernas balançam alternadas; andando para
+ * cima/baixo, sobem alternadas. Funciona com qualquer imagem de corpo inteiro.
+ */
+function figure(c,src,sx,sy,sw,sh,w,h,g){
+  if(!g.moving){c.drawImage(src,sx,sy,sw,sh,-w/2,-h,w,h);return}
+  const hip=.72, top=Math.floor(sh*hip), legH=sh-top, half=sw/2, dh=h*(1-hip)
+  const amp=g.stroll?.5:1
+  for(const side of [0,1]){
+    const swing=g.swing*(side?1:-1)
+    c.save()
+    c.translate(0,-dh)
+    if(g.vertical)c.scale(1,1-Math.max(0,swing)*.24*amp)
+    else c.transform(1,0,.6*swing*amp,1,0,0)
+    c.drawImage(src,sx+side*half,sy+top,half,legH,side?0:-w/2,0,w/2,dh+.5)
+    c.restore()
+  }
+  c.drawImage(src,sx,sy,sw,top,-w/2,-h,w,h*hip+.5)
 }
 export function prepare(s,img,makeCanvas){
   const margin=Math.max(s.margin||0,2)*T
@@ -160,13 +180,14 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     c.save();c.translate(x,y+18-hop)
     c.rotate(tilt)
     c.scale(pos.left?-sx:sx,sy)
+    const gait={moving:pos.moving,stroll:pos.stroll,swing,vertical:Math.abs(pos.dy??0)>Math.abs(pos.dx??1)}
     if(t.image&&portrait?.naturalWidth){
       const factor=Math.min(46/portrait.naturalWidth,56/portrait.naturalHeight)
       const w=portrait.naturalWidth*factor,h=portrait.naturalHeight*factor
-      c.drawImage(portrait,-w/2,-h,w,h)
+      figure(c,portrait,0,0,portrait.naturalWidth,portrait.naturalHeight,w,h,gait)
     }else{
       const id=({elfa:13,mage:14,rogue:15,rogue_hooded:15})[t.model]??12
-      sprite(c,img,id,0,0,56,56)
+      figure(c,img,(id%4)*128,(id>>2)*128,128,128,56,56,gait)
     }
     c.restore()
     // brilhos da comemoração
