@@ -1,5 +1,9 @@
 import {TILE as T,paintScene,sprite,ellipse} from './scenery.mjs'
 
+// Escala (igual a src/lib/scale.ts): 1 casa = 48 px = 1,5 m → pessoa de 2 m = 64 px.
+const PERSON=64, PERSON_W=54
+const NPC_BOX=Math.round(PERSON*128/124) // os bonecos da folha ocupam 124 dos 128 px
+
 const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y
 const xy=p=>[(p.x+.5)*T,(p.y+.5)*T]
 export { T }
@@ -161,9 +165,9 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     if(t.hidden)c.globalAlpha=.62
     // sombra encolhe quando o boneco sobe
     const shade=1-Math.min(.35,hop/30)
-    ellipse(c,x,y+16,17*shade,5*shade,'#2b102c80')
+    ellipse(c,x,y+16,19*shade,5.5*shade,'#2b102c80')
     if(selected||t.ownerId){
-      ellipse(c,x,y+16,17,5,'#0000')
+      ellipse(c,x,y+16,19,5.5,'#0000')
       c.strokeStyle=selected?'#fff6b9':t.color;c.lineWidth=2;c.stroke()
     }
     // poeirinha atrás dos pés a cada passo
@@ -182,12 +186,12 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     c.scale(pos.left?-sx:sx,sy)
     const gait={moving:pos.moving,stroll:pos.stroll,swing,vertical:Math.abs(pos.dy??0)>Math.abs(pos.dx??1)}
     if(t.image&&portrait?.naturalWidth){
-      const factor=Math.min(46/portrait.naturalWidth,56/portrait.naturalHeight)
+      const factor=Math.min(PERSON_W/portrait.naturalWidth,PERSON/portrait.naturalHeight)
       const w=portrait.naturalWidth*factor,h=portrait.naturalHeight*factor
       figure(c,portrait,0,0,portrait.naturalWidth,portrait.naturalHeight,w,h,gait)
     }else{
       const id=({elfa:13,mage:14,rogue:15,rogue_hooded:15})[t.model]??12
-      figure(c,img,(id%4)*128,(id>>2)*128,128,128,56,56,gait)
+      figure(c,img,(id%4)*128,(id>>2)*128,128,128,NPC_BOX,NPC_BOX,gait)
     }
     c.restore()
     // brilhos da comemoração

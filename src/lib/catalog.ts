@@ -1,3 +1,4 @@
+import { PERSON_HEIGHT } from './scale'
 // ─── Catálogo de modelos 3D ──────────────────────────────────────────
 // Modelos da KayKit (Kay Lousberg, licença CC0) em public/models.
 // Gerados por tools/prep-models.mjs (converte para .glb e poda animações).
@@ -35,7 +36,7 @@ export const CHARACTER_NATIVE_HEIGHT: Record<CharacterId, number> = {
 }
 
 /** Personagens de proporção real ficam um pouco mais altos que os chibis. */
-export const CHARACTER_HEIGHT_BONUS: Partial<Record<CharacterId, number>> = { elfa: 1.18 }
+export const CHARACTER_HEIGHT_BONUS: Partial<Record<CharacterId, number>> = {} // todos com 2 m
 
 export type ModelId = (typeof MODELS)[number]
 export type CharacterId = (typeof CHARACTERS)[number]
@@ -46,4 +47,4 @@ const EXT = import.meta.env.VITE_MODEL_EXT ?? 'glb'
 export const modelUrl = (id: ModelId | CharacterId) => `${import.meta.env.BASE_URL}models/${id}.${EXT}`
 
 /** Altura (em casas) de um personagem no tabuleiro. */
-export const CHARACTER_HEIGHT = 1.15
+export const CHARACTER_HEIGHT = PERSON_HEIGHT

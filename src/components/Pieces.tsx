@@ -1,3 +1,4 @@
+import { INDOOR_WALL_HEIGHT, meters } from '../lib/scale'
 import { useFrame } from '@react-three/fiber'
 import { useRef } from 'react'
 import type * as THREE from 'three'
@@ -54,9 +55,11 @@ function Wall({ piece, scene }: P<'wall'>) {
   })
   return (
     <group position={[cx + nx * 0.5, 0, cz + nz * 0.5]} rotation={[0, INWARD_ROT[piece.side], 0]}>
-      {/* modelo 4×4 → 1 casa; 12% mais comprido para fechar as quinas */}
-      <group ref={ref} scale={[1.12, 1, 1]}>
-        <Model id={WALL_MODEL[piece.variant ?? 'plain']} scale={0.25} />
+      {/* modelo 4×4 → 1 casa de largura e 3 m de altura; 12% mais comprido para fechar as quinas */}
+      <group scale={[1, INDOOR_WALL_HEIGHT, 1]}>
+        <group ref={ref} scale={[1.12, 1, 1]}>
+          <Model id={WALL_MODEL[piece.variant ?? 'plain']} scale={0.25} />
+        </group>
       </group>
     </group>
   )
@@ -72,7 +75,7 @@ function Torch({ piece, scene }: P<'torch'>) {
   })
   const inset = 0.5 - 0.125
   return (
-    <group ref={ref} position={[cx + nx * inset, 0.55, cz + nz * inset]} rotation={[0, INWARD_ROT[piece.side], 0]}>
+    <group ref={ref} position={[cx + nx * inset, meters(1.7), cz + nz * inset]} rotation={[0, INWARD_ROT[piece.side], 0]}>
       <Model id="torch_wall" scale={0.42} />
       <FlickerLight position={[0, 0.45, 0.35]} color="#ff9a3c" intensity={4} distance={4.2} />
     </group>

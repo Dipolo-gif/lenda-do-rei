@@ -173,11 +173,11 @@ export function TokenView({ token, scene }: { token: Token; scene: Scene }) {
           </group>
         )}
         {/* área de clique invisível (mais fácil de pegar que a malha animada) */}
-        <mesh position={[0, token.image ? STANDEE_HEIGHT / 2 : 0.5, 0]}>
-          <cylinderGeometry args={[0.4, 0.4, token.image ? STANDEE_HEIGHT : 1.1, 12]} />
+        <mesh position={[0, STANDEE_HEIGHT / 2, 0]}>
+          <cylinderGeometry args={[0.4, 0.4, STANDEE_HEIGHT, 12]} />
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
-        <group position={[0, token.image ? STANDEE_HEIGHT + 0.2 : 1.25, 0]} ref={anchorRef(`token:${token.id}`)} />
+        <group position={[0, STANDEE_HEIGHT + 0.15, 0]} ref={anchorRef(`token:${token.id}`)} />
       </group>
 
       {preview && (

@@ -1,3 +1,4 @@
+import { BUILDING_STRETCH, isBuilding } from '../lib/scale'
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import type { ModelId } from '../lib/catalog'
@@ -42,7 +43,7 @@ export function pieceMatrix(piece: ModelPiece, scene: Scene, box: THREE.Box3) {
   return new THREE.Matrix4()
     .makeTranslation(ax + (w - 1) / 2, piece.y ?? 0, az + (d - 1) / 2)
     .multiply(new THREE.Matrix4().makeRotationY((rot * Math.PI) / 2))
-    .multiply(new THREE.Matrix4().makeScale(s, s, s))
+    .multiply(new THREE.Matrix4().makeScale(s, s * (isBuilding(piece.model) ? BUILDING_STRETCH : 1), s))
     .multiply(new THREE.Matrix4().makeTranslation(-center.x, -box.min.y, -center.z))
 }
 

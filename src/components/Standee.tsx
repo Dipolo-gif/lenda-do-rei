@@ -1,3 +1,4 @@
+import { PERSON_HEIGHT } from '../lib/scale'
 import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
@@ -6,7 +7,7 @@ import type { Motion } from './Character'
 import { camState } from './IsoCamera'
 
 /** Altura do standee no tabuleiro (em casas). */
-export const STANDEE_HEIGHT = 1.5
+export const STANDEE_HEIGHT = PERSON_HEIGHT // 2 m
 
 /**
  * Standee: a imagem do personagem em pé, como miniatura de papelão.

@@ -129,7 +129,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     for (const {token,pos} of actors) {
       const p = screen(pos)
       if (scale >= 37 || token.ownerId || token.id === s.menuTokenId || (hover && samePos(token.pos,hover)))
-        screen2D.set('token:'+token.id, {x:p.x, y:p.y-.8*scale-12})
+        screen2D.set('token:'+token.id, {x:p.x, y:p.y-.98*scale-10})
     }
     for (const portal of scene.portals) {
       const p = screen(portal.at)
@@ -175,7 +175,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   }
   const hit = (point: GridPos) => actors.slice().reverse().find(a => {
     const p = screen(a.pos)
-    return Math.abs(point.x-p.x)<scale*.45 && point.y>=p.y-.7*scale && point.y<=p.y+.44*scale
+    return Math.abs(point.x-p.x)<scale*.45 && point.y>=p.y-.95*scale && point.y<=p.y+.44*scale
   })
   const down = (e: PointerEvent) => {
     const s = state()

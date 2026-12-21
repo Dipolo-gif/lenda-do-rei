@@ -167,6 +167,8 @@ function furnishing(c,img,p) {
     const id=catalog.find(([pattern])=>pattern.test(m))?.[1]??20
     let a=w,b=h
     if(/tree|tower|lamp|column|pillar|throne|forge|well/.test(m))b=h*1.26
+    // construções crescem para cima (mesmo terreno) para a porta caber uma pessoa de 2 m
+    if(/^(home_|tavern|blacksmith|church|barracks|tower_|castle|windmill|watermill|lumbermill)/.test(m)){b=Math.max(b,h)*1.45;a=w*1.08}
     if(m==='torch'){a=29;b=39}
     if(/chair|stool|barrel|crate|bucket|sack/.test(m)) {a*=.82;b*=.82}
     if(m==='table_long'||m==='table_feast'){

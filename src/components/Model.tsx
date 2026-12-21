@@ -1,3 +1,4 @@
+import { BUILDING_STRETCH, isBuilding } from '../lib/scale'
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import type { ModelId } from '../lib/catalog'
@@ -42,7 +43,7 @@ export function Model({ id, w = 1, d = 1, rot = 0, fill = 0.92, scale }: Props) 
   }, [scene, w, d, rot, fill, scale])
 
   return (
-    <group rotation={[0, (rot * Math.PI) / 2, 0]} scale={s}>
+    <group rotation={[0, (rot * Math.PI) / 2, 0]} scale={[s, s * (isBuilding(id) ? BUILDING_STRETCH : 1), s]}>
       <primitive object={obj} position={offset} />
     </group>
   )
