@@ -1,30 +1,13 @@
 import { CHARACTER_PRESETS } from './characters'
+import { CEDRO_SCENES, CEDRO_START } from './cedro'
 import type { Player, Scene, Token } from '../types'
 
-// ─── Mapas ───────────────────────────────────────────────────────────
-// Os mapas antigos (capital, vila e interiores) foram apagados.
-// Fica só um mapa em branco para o jogo abrir até os novos chegarem.
-// Para criar mapas, veja src/data/builder.ts (ferramentas de montar cidade e salas).
-
-const branco: Scene = {
-  id: 'mapa_inicial',
-  name: 'Mapa em branco',
-  width: 24,
-  depth: 16,
-  ground: { kind: 'grass', a: '#7fb24f', b: '#77a948', path: '#c8a56e' },
-  base: '#2b3a24',
-  margin: 2,
-  indoor: false,
-  pieces: [],
-  portals: [],
-}
-
-export const SCENES: Record<string, Scene> = Object.fromEntries([branco].map((s) => [s.id, s]))
+export const SCENES: Record<string, Scene> = Object.fromEntries(CEDRO_SCENES.map((s) => [s.id, s]))
 
 /** Cena que o Mestre abre primeiro (e onde os jogadores chegam). */
-export const START_SCENE = branco.id
+export const START_SCENE = 'mapa_inicial'
 /** Onde os personagens aparecem ao entrar na mesa. */
-export const START_POS = { x: 12, y: 8 }
+export const START_POS = CEDRO_START
 
 export const PLAYERS: Player[] = [
   { id: 'A', name: 'Jogador A', color: '#e0533d', tokenId: 't_a' },
@@ -52,3 +35,4 @@ export const INITIAL_TOKENS: Token[] = PLAYER_TOKENS.map((t) => {
   const max = PLAYER_HP[t.id] ?? 12
   return { ...t, hp: { cur: max, max }, conditions: [] }
 })
+

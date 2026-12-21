@@ -105,10 +105,14 @@ function figure(c,src,sx,sy,sw,sh,w,h,g){
 }
 export function prepare(s,img,makeCanvas){
   const margin=Math.max(s.margin||0,2)*T
-  const layer=makeCanvas(s.width*T+margin*2,s.depth*T+margin*2)
+  // A arte é desenhada direto do WebP, sem reservar uma textura gigante
+  // de 5.760 × 3.840 px para cada bairro.
+  const art=s.art?new Image():null
+  if(art)art.src=s.art.url
+  const layer=makeCanvas(art?1:s.width*T+margin*2,art?1:s.depth*T+margin*2)
   const c=layer.getContext('2d')
   c.translate(margin,margin)
-  paintScene(c,img,s)
+  if(!art)paintScene(c,img,s)
   const lights=[]
   for(const p of s.pieces){
     const kind=p.model||p.kind
@@ -117,7 +121,7 @@ export function prepare(s,img,makeCanvas){
     lights.push({x,y:y+({lamp:-19,torch:-3,candle:-23,forge:6})[kind],kind})
   }
   const waves=(s.water||[]).filter(p=>!s.pieces.some(b=>b.model==='bridge'&&p.x>=b.at.x&&p.x<b.at.x+(b.w||1)&&p.y>=b.at.y&&p.y<b.at.y+(b.d||1)))
-  return {layer,margin,lights,waves}
+  return {layer,margin,lights,waves,art}
 }
 function glow(c,x,y,r,alpha) {
   const g=c.createRadialGradient(x,y,0,x,y,r)
@@ -126,10 +130,17 @@ function glow(c,x,y,r,alpha) {
   c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
 }
 export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight){
-  const {margin,layer,lights,waves}=cache
+  const {margin,layer,lights,waves,art}=cache
   const night=state.night
   c.imageSmoothingEnabled=false
-  c.drawImage(layer,-margin,-margin)
+  if(art){
+    c.fillStyle=s.base
+    c.fillRect(0,0,s.width*T,s.depth*T)
+    if(art.naturalWidth){
+      const [x,y,w,h]=s.art.crop
+      c.drawImage(art,x*art.naturalWidth,y*art.naturalHeight,w*art.naturalWidth,h*art.naturalHeight,0,0,s.width*T,s.depth*T)
+    }
+  }else c.drawImage(layer,-margin,-margin)
   c.save()
   if(s.indoor){
     c.beginPath()
@@ -138,7 +149,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
   }
   if(night){
     c.fillStyle=s.indoor?'#211c514a':'#0c18528c'
-    c.fillRect(-margin,-margin,layer.width,layer.height)
+    c.fillRect(-margin,-margin,s.width*T+2*margin,s.depth*T+2*margin)
   }
   for(const p of waves){
     const [x,y]=xy(p)
@@ -166,12 +177,29 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     const [x,y]=xy(p.at)
     const pulse=Math.sin(time*.003)
     const active=same(hover,p.at)
+    const locked=state.doors?.[p.doorKey??p.id]==='locked'
+    if(p.local){
+      c.strokeStyle=locked?'#ec7a68':'#ffe085';c.lineWidth=2.5
+      c.strokeRect(x-10,y-9,20,18)
+      if(locked){c.fillStyle='#8a3029b0';c.fillRect(x-10,y-9,20,18)}
+      else {c.fillStyle='#ffe085a0';c.fillRect(x-2,y-5,4,10)}
+      continue
+    }
     glow(c,x,y,24+pulse*3,active?.95:.54)
     ellipse(c,x,y+8,19,7,'#2b173a80')
     c.strokeStyle=active?'#fff8bc':'#ffe085';c.lineWidth=2;c.stroke()
-    c.fillStyle='#fff1a4';c.strokeStyle='#52312c'
+    c.fillStyle=locked?'#ef8977':'#fff1a4';c.strokeStyle='#52312c'
     const h=y-5+pulse*3
     c.beginPath();c.moveTo(x-7,h-5);c.lineTo(x+7,h-5);c.lineTo(x,h+3);c.closePath();c.fill();c.stroke()
+  }
+  // As janelas das plantas têm um indicador discreto; perto delas aparece
+  // o botão de espiar já existente no VTT.
+  if(s.art&&s.indoor)for(const p of s.pieces){
+    if(p.kind!=='wall'||p.variant!=='window')continue
+    const [x,y]=xy(p.at)
+    c.fillStyle='#7ed8efb0';c.fillRect(x-8,y-9,16,12)
+    c.strokeStyle='#e8f8ff';c.lineWidth=1.5;c.strokeRect(x-8,y-9,16,12)
+    c.beginPath();c.moveTo(x,y-9);c.lineTo(x,y+3);c.stroke()
   }
   // combate: casas que o personagem da vez ainda alcança
   if(reach?.size){
@@ -286,3 +314,4 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     c.strokeStyle=p.color;c.lineWidth=3;c.stroke()
   }
 }
+

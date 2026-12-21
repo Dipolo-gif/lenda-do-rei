@@ -74,6 +74,10 @@ export type Portal = {
   label: string
   targetScene: string
   spawn: GridPos
+  /** Porta dentro de uma sala: atravessa o vão sem trocar de mapa. */
+  local?: boolean
+  /** As duas faces de uma mesma porta compartilham a tranca. */
+  doorKey?: string
 }
 
 export type Ground =
@@ -89,6 +93,7 @@ export type Scene = {
   base: string // cor da "ilha" embaixo do tabuleiro
   margin: number // borda decorativa (em casas) em volta do tabuleiro
   indoor: boolean // interiores: paredes recortadas, luz quente, não mudam com dia/noite
+  art?: { url: string; crop: [number, number, number, number] }
   paths?: GridPos[] // casas de trilha (só visual)
   water?: GridPos[] // rio/lago: bloqueia a passagem, exceto onde há ponte
   blocked?: GridPos[] // casas bloqueadas extras (ex.: paredes marcadas pelo Mestre)
@@ -144,3 +149,4 @@ export type DiceResult = {
 
 /** Quem está olhando a tela agora (simulação local antes do multiplayer). */
 export type Viewer = { kind: 'player'; playerId: string } | { kind: 'gm' }
+

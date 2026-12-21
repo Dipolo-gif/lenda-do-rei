@@ -42,7 +42,7 @@ const blockedCache = new WeakMap<Scene, Set<string>>()
 export function blockedCells(scene: Scene): Set<string> {
   let set = blockedCache.get(scene)
   if (!set) {
-    set = new Set([...scene.pieces.flatMap(pieceCells), ...(scene.blocked ?? [])].map(key))
+    set = new Set([...scene.pieces.filter(p => !scene.art || p.kind !== 'lamp').flatMap(pieceCells), ...(scene.blocked ?? [])].map(key))
     const bridges = new Set(
       scene.pieces.filter((p) => p.kind === 'model' && p.model === 'bridge').flatMap(footprint).map(key),
     )
@@ -96,3 +96,4 @@ export function line(a: GridPos, b: GridPos): GridPos[] {
 export function gridDistance(a: { x: number; y: number }, b: { x: number; y: number }) {
   return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
 }
+

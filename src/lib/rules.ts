@@ -23,6 +23,14 @@ const DIRS = [
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ]
 
+/** Trancas internas afetam o caminho, mas o Mestre ainda pode passar. */
+function movementBlocks(scene: Scene, tokens: Record<string, Token> | null, doors?: Record<string, DoorState>) {
+  const base = blockedCells(scene)
+  if (!doors) return base
+  const sealed = scene.portals.filter(p => p.local && doorStatus(scene, p, tokens ?? {}, doors).blocked)
+  return sealed.length ? new Set([...base, ...sealed.map(p => key(p.at))]) : base
+}
+
 /**
  * Caminho mais curto no grid (BFS, 8 direções, sem cortar quina).
  * Portais só podem ser o destino final, nunca o meio do caminho.
@@ -34,10 +42,11 @@ export function findPath(
   to: GridPos,
   tokens: Record<string, Token> | null,
   tokenId?: string,
+  doors?: Record<string, DoorState>,
 ): GridPos[] | null {
   if (samePos(from, to)) return [from]
-  const blocked = blockedCells(scene)
-  const portalCells = new Set(scene.portals.map((p) => key(p.at)))
+  const blocked = movementBlocks(scene, tokens, doors)
+  const portalCells = new Set(scene.portals.filter(p => !p.local).map((p) => key(p.at)))
   const tokenCells = new Set(
     tokens ? Object.values(tokens).filter((t) => t.sceneId === scene.id && t.id !== tokenId).map((t) => key(t.pos)) : [],
   )
@@ -49,8 +58,8 @@ export function findPath(
 
   const prev = new Map<string, GridPos | null>([[key(from), null]])
   const queue: GridPos[] = [from]
-  while (queue.length) {
-    const cur = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head]
     if (samePos(cur, to)) break
     for (const [dx, dy] of DIRS) {
       const next = { x: cur.x + dx, y: cur.y + dy }
@@ -74,13 +83,13 @@ export function pathLength(path: GridPos[]) {
   return len
 }
 
-export function checkMove(tokens: Record<string, Token>, scene: Scene, tokenId: string, to: GridPos): MoveCheck {
+export function checkMove(tokens: Record<string, Token>, scene: Scene, tokenId: string, to: GridPos, doors?: Record<string, DoorState>): MoveCheck {
   if (!inBounds(to, scene)) return { ok: false, reason: 'fora do mapa' }
-  if (blockedCells(scene).has(key(to))) return { ok: false, reason: 'casa bloqueada' }
+  if (movementBlocks(scene, tokens, doors).has(key(to))) return { ok: false, reason: 'passagem bloqueada' }
   if (occupied(tokens, scene.id, to, tokenId)) return { ok: false, reason: 'casa ocupada' }
-  const path = findPath(scene, tokens[tokenId].pos, to, tokens, tokenId)
+  const path = findPath(scene, tokens[tokenId].pos, to, tokens, tokenId, doors)
   if (!path) return { ok: false, reason: 'sem caminho até lá' }
-  const portal = scene.portals.find((p) => samePos(p.at, to)) ?? null
+  const portal = scene.portals.find((p) => !p.local && samePos(p.at, to)) ?? null
   return { ok: true, portal, path }
 }
 
@@ -125,15 +134,15 @@ export function combatStatus(combat: Combat | null, token: Token) {
  * Casas que o token alcança andando no máximo `maxSteps` casas
  * (mesmas regras do caminho: não atravessa paredes, gente nem quinas).
  */
-export function reachableCells(scene: Scene, tokens: Record<string, Token>, tokenId: string, maxSteps: number) {
+export function reachableCells(scene: Scene, tokens: Record<string, Token>, tokenId: string, maxSteps: number, doors?: Record<string, DoorState>) {
   const from = tokens[tokenId].pos
-  const blocked = blockedCells(scene)
-  const portalCells = new Set(scene.portals.map((p) => key(p.at)))
+  const blocked = movementBlocks(scene, tokens, doors)
+  const portalCells = new Set(scene.portals.filter(p => !p.local).map((p) => key(p.at)))
   const tokenCells = new Set(Object.values(tokens).filter((t) => t.sceneId === scene.id && t.id !== tokenId).map((t) => key(t.pos)))
   const dist = new Map<string, number>([[key(from), 0]])
   const queue: GridPos[] = [from]
-  while (queue.length) {
-    const cur = queue.shift()!
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head]
     const d = dist.get(key(cur))!
     if (d >= maxSteps || portalCells.has(key(cur)) && d > 0) continue // portal: dá para entrar, não para atravessar
     for (const [dx, dy] of DIRS) {
@@ -159,7 +168,7 @@ export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scen
   if (!scene.indoor) return null
   const near = (p: GridPos) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 1
   const exits = scene.portals.filter((p) => scenes[p.targetScene] && !scenes[p.targetScene].indoor)
-  const door = exits.find((p) => near(p.at) && doors[p.id] !== 'locked') // porta trancada não deixa ver
+  const door = exits.find((p) => near(p.at) && doors[p.doorKey ?? p.id] !== 'locked') // porta trancada não deixa ver
   if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }
   const win = scene.pieces.find((p) => p.kind === 'wall' && (p.variant === 'window' || p.variant === 'arched') && near(p.at))
   if (win && exits[0]) return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: exits[0].spawn }
@@ -179,7 +188,7 @@ const cheb = (a: GridPos, b: GridPos) => Math.max(Math.abs(a.x - b.x), Math.abs(
  * não liberou) ou null (livre). Só vale para jogadores: o Mestre sempre passa.
  */
 export function doorStatus(scene: Scene, portal: Portal, tokens: Record<string, Token>, doors: Record<string, DoorState>) {
-  const state = doors[portal.id]
+  const state = doors[portal.doorKey ?? portal.id]
   if (state === 'locked') return { blocked: 'trancada' as const }
   const guard = Object.values(tokens).find((t) => t.guard && t.sceneId === scene.id && cheb(t.pos, portal.at) <= GUARD_DOOR_RANGE)
   if (guard && state !== 'open') return { blocked: 'vigiada' as const, guard }
@@ -201,3 +210,4 @@ export function areaSize(a: { shape: string; from: GridPos; to: GridPos }) {
   if (a.shape === 'rect') return `${fmtM((dx + 1) * METERS_PER_CELL)} × ${fmtM((dy + 1) * METERS_PER_CELL)}`
   return fmtM(len * METERS_PER_CELL)
 }
+

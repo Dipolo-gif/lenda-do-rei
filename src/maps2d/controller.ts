@@ -66,18 +66,19 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
     const fit = peek ? 60 : Math.min((width-(w < 700 ? 8 : 70))/(scene.width+1), (height-115)/(scene.depth+2))
-    scale = clamp(fit, scene.indoor ? 26 : 44, scene.indoor ? 108 : 76)
+    scale = peek ? 60 : scene.art ? initial.viewer.kind === 'gm' ? clamp(fit, 5, 60) : clamp(fit, 30, 72)
+      : clamp(fit, scene.indoor ? 26 : 44, scene.indoor ? 108 : 76)
     const middle = { x: (scene.width-1)/2, y: (scene.depth-1)/2 }
     const start = owner?.pos ?? middle
     const active = owner && state().tokens[owner.id]
-    center(scene.indoor && scale <= fit ? middle : active?.pos ?? start)
+    center(scene.art && initial.viewer.kind === 'gm' ? middle : scene.indoor && scale <= fit ? middle : active?.pos ?? start)
     if (scene.indoor && scale <= fit) top += scale*.5 + (w >= 700 ? 25 : 0)
     if (focus) center(focus.pos)
     if (peek) center(peek)
     bound()
   }
   const zoom = (p: GridPos, factor: number) => {
-    const next = clamp(scale*factor, 14, 154)
+    const next = clamp(scale*factor, scene.art ? 4 : 14, 154)
     left = p.x - (p.x-left)*next/scale
     top = p.y - (p.y-top)*next/scale
     scale = next
@@ -167,6 +168,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     }
     for (const portal of scene.portals) {
       if (sight && !sight.has(key(portal.at))) continue
+      if (portal.local && scale < 13) continue
       const p = screen(portal.at)
       screen2D.set('portal:'+portal.id, {x:clamp(p.x, 64, width-64), y:p.y+.39*scale+8})
       if (p.x < 0 || p.x > width) screen2D.delete('portal:'+portal.id)
@@ -195,20 +197,20 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const w = walks.get(me.id)
     const at = w ? positionOnPath(w.path, time - w.start, WALK_SPEED) : me.pos
     const cell = { x: Math.round(at.x), y: Math.round(at.y) }
-    const k = `${cell.x},${cell.y}|${s.night}`
-    if (sightCache.k !== k) sightCache = { k, set: visibleCells(scene, cell, s.night) }
+    const k = `${cell.x},${cell.y}|${s.night}|${JSON.stringify(s.doors)}`
+    if (sightCache.k !== k) sightCache = { k, set: visibleCells(scene, cell, s.night, s.doors) }
     return sightCache.set
   }
   /** Combate: casas que o personagem da vez ainda alcança (só para quem pode movê-lo). */
-  let reachCache: { tokens: unknown; combat: unknown; set?: Set<string> } = { tokens: null, combat: null }
+  let reachCache: { tokens: unknown; combat: unknown; doors?: unknown; set?: Set<string> } = { tokens: null, combat: null }
   const reachNow = (s: ReturnType<typeof state>) => {
     const c = s.combat
     if (!c || c.sceneId !== scene.id) return undefined
     const cur = s.tokens[c.order[c.turn]]
     if (!cur || cur.sceneId !== scene.id || !canControl(s.viewer, cur) || walks.has(cur.id)) return undefined
-    if (reachCache.tokens !== s.tokens || reachCache.combat !== c) {
+    if (reachCache.tokens !== s.tokens || reachCache.combat !== c || reachCache.doors !== s.doors) {
       const steps = Math.floor(combatStatus(c, cur).left / METERS_PER_CELL + 1e-6)
-      reachCache = { tokens: s.tokens, combat: c, set: reachableCells(scene, s.tokens, cur.id, steps) }
+      reachCache = { tokens: s.tokens, combat: c, doors: s.doors, set: reachableCells(scene, s.tokens, cur.id, steps, s.viewer.kind === 'gm' ? undefined : s.doors) }
     }
     return reachCache.set
   }
@@ -244,7 +246,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const tries: GridPos[] = [{ x: t.pos.x + dx, y: t.pos.y + dy }]
     if (dx && dy) tries.push({ x: t.pos.x + dx, y: t.pos.y }, { x: t.pos.x, y: t.pos.y + dy }) // diagonal travada: tenta reto
     for (const to of tries) {
-      if (checkMove(s.tokens, scene, t.id, to).ok) {
+      if (checkMove(s.tokens, scene, t.id, to, s.viewer.kind === 'gm' ? undefined : s.doors).ok) {
         s.moveToken(t.id, to)
         return
       }
@@ -312,7 +314,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     else if (id) {
       const t = s.tokens[id]
       if (t?.sceneId === scene.id && canControl(s.viewer,t) && !walks.has(id) && (!preview || !samePos(preview.to,hover)))
-        preview = {id,to:hover,check:withCombat(checkMove(s.tokens,scene,id,hover),id)}
+        preview = {id,to:hover,check:withCombat(checkMove(s.tokens,scene,id,hover,s.viewer.kind === 'gm' ? undefined : s.doors),id)}
     } else {
       left = offset.x+p.x-start.x
       top = offset.y+p.y-start.y
@@ -379,3 +381,4 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (!peek && location.search.includes('debug')) delete debug.__vtt
   }
 }
+

@@ -1,4 +1,4 @@
-import type { GridPos, Scene } from '../types'
+import type { DoorState, GridPos, Scene } from '../types'
 import { footprint, inBounds, key } from './grid'
 
 // ─── Visão e escuridão ───────────────────────────────────────────────
@@ -55,12 +55,14 @@ function blockedLine(a: GridPos, b: GridPos, opaque: Set<string>) {
 }
 
 /** Casas que um personagem em `from` enxerga. */
-export function visibleCells(scene: Scene, from: GridPos, night: boolean) {
-  const opaque = opaqueCells(scene)
+export function visibleCells(scene: Scene, from: GridPos, night: boolean, doors: Record<string, DoorState> = {}) {
+  const sealed = scene.portals.filter(p => p.local && doors[p.doorKey ?? p.id] === 'locked')
+  const base = opaqueCells(scene)
+  const opaque = sealed.length ? new Set([...base, ...sealed.map(p => key(p.at))]) : base
   const dark = night && !scene.indoor
   const lights = dark ? lightSources(scene) : []
   const seen = new Set<string>()
-  const R = scene.indoor ? Math.max(scene.width, scene.depth) : SIGHT
+  const R = scene.indoor && !scene.art ? Math.max(scene.width, scene.depth) : SIGHT
   for (let y = Math.floor(from.y - R); y <= from.y + R; y++)
     for (let x = Math.floor(from.x - R); x <= from.x + R; x++) {
       const p = { x, y }
@@ -73,3 +75,4 @@ export function visibleCells(scene: Scene, from: GridPos, night: boolean) {
     }
   return seen
 }
+

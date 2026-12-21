@@ -13,8 +13,10 @@ export function prepare(scene: Scene, image: HTMLImageElement, makeCanvas: (w: n
   margin: number
   lights: { x: number; y: number; kind: string }[]
   waves: GridPos[]
+  art: HTMLImageElement | null
 }
 export function drawWorld(
   ctx: CanvasRenderingContext2D, scene: Scene, cache: ReturnType<typeof prepare>, image: HTMLImageElement,
   state: ReturnType<typeof useGame.getState>, actors: Actor[], time: number, hover?: GridPos, drag?: Preview, reach?: Set<string>, sight?: Set<string>
 ): void
+

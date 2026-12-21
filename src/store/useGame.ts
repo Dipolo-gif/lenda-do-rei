@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
+import { blockedCells, inBounds, key } from '../lib/grid'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
 import { WALK_SPEED, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
@@ -190,12 +191,13 @@ export const useGame = create<GameState>((set, get) => {
       const found = tokens[id]
       // personagem num mapa que não existe mais → volta para o mapa inicial
       const existing = found && get().scenes[found.sceneId] ? found : undefined
+      const valid = existing && inBounds(existing.pos, get().scenes[existing.sceneId]) && !blockedCells(get().scenes[existing.sceneId]).has(key(existing.pos))
       const base = {
         id,
         model: 'knight' as const,
         conditions: [],
         ...existing,
-        ...(existing ? {} : { sceneId: START_SCENE, pos: freeCellNear(tokens, SCENES[START_SCENE], START_POS, id) }),
+        ...(valid ? {} : { sceneId: START_SCENE, pos: freeCellNear(tokens, SCENES[START_SCENE], START_POS, id) }),
       }
       const hp = existing?.hp ? { cur: Math.min(existing.hp.cur, character.hpMax), max: character.hpMax } : { cur: character.hpMax, max: character.hpMax }
       changeToken(id, { ...base, ownerId: user.id, name: character.name, color: character.color, image: character.image, hp })
@@ -353,7 +355,7 @@ export const useGame = create<GameState>((set, get) => {
       const { tokens, scenes } = get()
       const target = scenes[sceneId]
       // chega pela "porta" da cena (o primeiro portal), ou no centro
-      const door = target.portals[0]
+      const door = target.portals.find(p => !p.local)
       const near = door ? door.at : { x: Math.floor(target.width / 2), y: Math.floor(target.depth / 2) }
       const pos = freeCellNear(tokens, target, near, tokenId)
       set((s) => ({ arrivals: { ...s.arrivals, [tokenId]: performance.now() }, walks: { ...s.walks, [tokenId]: [] } }))
@@ -409,7 +411,7 @@ export const useGame = create<GameState>((set, get) => {
       const scene = scenes[token.sceneId]
       if (!canControl(viewer, token)) return false
 
-      const check = checkMove(tokens, scene, tokenId, to)
+      const check = checkMove(tokens, scene, tokenId, to, viewer.kind === 'gm' ? undefined : get().doors)
       if (!check.ok) {
         toast(`Não dá: ${check.reason}`)
         return false
@@ -495,3 +497,4 @@ export function visibleTo(viewer: Viewer, t: Token) {
 }
 
 export const FADE_DURATION = FADE_MS
+
