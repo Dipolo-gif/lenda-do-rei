@@ -94,7 +94,7 @@ function glow(c,x,y,r,alpha) {
   g.addColorStop(1,'rgba(252,120,25,0)')
   c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
 }
-export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
+export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach){
   const {margin,layer,lights,waves}=cache
   const night=state.night
   c.imageSmoothingEnabled=false
@@ -141,6 +141,12 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     c.fillStyle='#fff1a4';c.strokeStyle='#52312c'
     const h=y-5+pulse*3
     c.beginPath();c.moveTo(x-7,h-5);c.lineTo(x+7,h-5);c.lineTo(x,h+3);c.closePath();c.fill();c.stroke()
+  }
+  // combate: casas que o personagem da vez ainda alcança
+  if(reach?.size){
+    const a=.16+.05*Math.sin(time*.004)
+    c.fillStyle='rgba(99,212,255,'+a+')'
+    for(const k of reach){const i=k.indexOf(',');c.fillRect(+k.slice(0,i)*T+2,+k.slice(i+1)*T+2,T-4,T-4)}
   }
   if(drag?.check){
     c.fillStyle=drag.check.ok?'#4fdbab66':'#ed545488'

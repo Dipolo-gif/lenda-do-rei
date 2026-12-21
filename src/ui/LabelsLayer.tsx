@@ -16,6 +16,7 @@ export function LabelsLayer() {
     useShallow((s) => Object.values(s.tokens).filter((t) => t.sceneId === sceneId && visibleTo(s.viewer, t))),
   )
   const ruler = useGame((s) => s.ruler)
+  const combat = useGame((s) => s.combat)
   const allTokens = useGame((s) => s.tokens)
   const els = useRef(new Map<string, HTMLDivElement>())
 
@@ -56,7 +57,8 @@ export function LabelsLayer() {
       })}
       {tokens.map((t) => {
         // vida aparece para o grupo (jogadores) e, de NPC, só para o Mestre
-        const showHp = t.hp && (!!t.ownerId || canControl(viewer, t))
+        const fighting = !!combat && combat.sceneId === t.sceneId && combat.order.includes(t.id)
+        const showHp = fighting && t.hp && (!!t.ownerId || canControl(viewer, t))
         const conds = t.conditions ?? []
         return (
           <div key={t.id} ref={reg(`token:${t.id}`)} className="absolute top-0 left-0" style={{ visibility: 'hidden' }}>

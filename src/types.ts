@@ -48,6 +48,19 @@ export type Piece =
   | { kind: 'blocker'; at: GridPos }
 
 /** Gatilho de teleporte: pisar em `at` leva o token para `targetScene` em `spawn`. */
+/**
+ * Combate por turnos (o Mestre declara). Fica guardado na campanha, então todo mundo vê igual.
+ * Só vale para os tokens da cena onde o combate começou.
+ */
+export type Combat = {
+  sceneId: string
+  order: string[] // ids dos tokens, na ordem da iniciativa
+  init: Record<string, number> // valor da iniciativa de cada um
+  turn: number // posição em `order` de quem está jogando agora
+  round: number
+  used: number // metros que quem está jogando já andou neste turno
+}
+
 export type Portal = {
   id: string
   at: GridPos
@@ -90,6 +103,7 @@ export type Token = {
   hp?: { cur: number; max: number } // pontos de vida
   conditions?: ConditionId[] // envenenado, caído…
   hidden?: boolean // escondido dos jogadores (só o Mestre vê)
+  speed?: number // deslocamento por turno no combate, em metros (padrão 9 m)
 }
 
 export type ConditionId = 'envenenado' | 'atordoado' | 'caido' | 'invisivel' | 'abencoado' | 'inconsciente' | 'amedrontado' | 'agarrado'

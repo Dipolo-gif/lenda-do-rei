@@ -1,4 +1,4 @@
-import type { GridPos, Portal, Scene, Token, Viewer } from '../types'
+import type { Combat, GridPos, Portal, Scene, Token, Viewer } from '../types'
 import { blockedCells, inBounds, key, samePos } from './grid'
 
 // ─── Regras do jogo (puras, sem React) ───────────────────────────────
@@ -99,4 +99,69 @@ export function freeCellNear(tokens: Record<string, Token>, scene: Scene, spawn:
         if (isFree(p)) return p
       }
   return spawn
+}
+
+// ─── Combate ─────────────────────────────────────────────────────────
+
+/** 1 casa = 1,5 m. No combate, andar na diagonal também custa 1 casa (como no D&D 5e). */
+export const METERS_PER_CELL = 1.5
+/** Deslocamento padrão por turno. */
+export const BASE_SPEED_M = 9
+export const speedOf = (t: Token) => t.speed ?? BASE_SPEED_M
+/** Metros que um caminho gasta. */
+export const pathMeters = (path: GridPos[]) => Math.max(0, path.length - 1) * METERS_PER_CELL
+/** "4,5 m" */
+export const fmtM = (m: number) => `${Number.isInteger(m) ? m : m.toFixed(1).replace('.', ',')} m`
+
+/** Situação de um token no combate: está lutando? é a vez dele? quantos metros ainda pode andar? */
+export function combatStatus(combat: Combat | null, token: Token) {
+  const inCombat = !!combat && combat.sceneId === token.sceneId && combat.order.includes(token.id)
+  const myTurn = inCombat && combat!.order[combat!.turn] === token.id
+  const left = myTurn ? Math.max(0, speedOf(token) - combat!.used) : 0
+  return { inCombat, myTurn, left }
+}
+
+/**
+ * Casas que o token alcança andando no máximo `maxSteps` casas
+ * (mesmas regras do caminho: não atravessa paredes, gente nem quinas).
+ */
+export function reachableCells(scene: Scene, tokens: Record<string, Token>, tokenId: string, maxSteps: number) {
+  const from = tokens[tokenId].pos
+  const blocked = blockedCells(scene)
+  const portalCells = new Set(scene.portals.map((p) => key(p.at)))
+  const tokenCells = new Set(Object.values(tokens).filter((t) => t.sceneId === scene.id && t.id !== tokenId).map((t) => key(t.pos)))
+  const dist = new Map<string, number>([[key(from), 0]])
+  const queue: GridPos[] = [from]
+  while (queue.length) {
+    const cur = queue.shift()!
+    const d = dist.get(key(cur))!
+    if (d >= maxSteps || portalCells.has(key(cur)) && d > 0) continue // portal: dá para entrar, não para atravessar
+    for (const [dx, dy] of DIRS) {
+      const next = { x: cur.x + dx, y: cur.y + dy }
+      const k = key(next)
+      if (dist.has(k) || !inBounds(next, scene) || blocked.has(k) || tokenCells.has(k)) continue
+      if (dx && dy && (blocked.has(key({ x: cur.x + dx, y: cur.y })) || blocked.has(key({ x: cur.x, y: cur.y + dy })))) continue
+      dist.set(k, d + 1)
+      queue.push(next)
+    }
+  }
+  dist.delete(key(from))
+  return new Set(dist.keys())
+}
+
+// ─── Olhar pela janela / porta ───────────────────────────────────────
+
+/**
+ * Dentro de uma casa, perto (até 1 casa) de uma janela ou da porta de saída,
+ * o jogador pode espiar o lado de fora: devolve qual mapa e onde centralizar.
+ */
+export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scene>) {
+  if (!scene.indoor) return null
+  const near = (p: GridPos) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 1
+  const exits = scene.portals.filter((p) => scenes[p.targetScene] && !scenes[p.targetScene].indoor)
+  const door = exits.find((p) => near(p.at))
+  if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }
+  const win = scene.pieces.find((p) => p.kind === 'wall' && (p.variant === 'window' || p.variant === 'arched') && near(p.at))
+  if (win && exits[0]) return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: exits[0].spawn }
+  return null
 }

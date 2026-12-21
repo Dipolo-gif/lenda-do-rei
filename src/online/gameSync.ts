@@ -12,7 +12,7 @@ import {
   deleteDoc,
 } from 'firebase/firestore'
 import { useGame } from '../store/useGame'
-import type { ChatMessage, GridPos, Token } from '../types'
+import type { ChatMessage, Combat, GridPos, Token } from '../types'
 import { auth, db } from './firebase'
 import { setSync } from './syncRef'
 
@@ -103,6 +103,8 @@ export function connectGame(campaignId: string): Promise<void> {
     const stopCampaign = onSnapshot(doc(db!, 'campaigns', campaignId), (snap) => {
       const night = !!snap.data()?.night
       if (useGame.getState().night !== night) useGame.setState({ night })
+      const combat = (snap.data()?.combat ?? null) as Combat | null
+      if (JSON.stringify(useGame.getState().combat) !== JSON.stringify(combat)) useGame.setState({ combat })
     })
 
     setSync({

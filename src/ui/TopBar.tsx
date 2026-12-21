@@ -28,6 +28,7 @@ function useParty(): Token[] {
 function PartyBar() {
   const party = useParty()
   const viewer = useGame((s) => s.viewer)
+  const combat = useGame((s) => s.combat)
   const focusOn = useGame((s) => s.focusOn)
   const scenes = useGame((s) => s.scenes)
   const sceneId = useViewSceneId()
@@ -61,7 +62,7 @@ function PartyBar() {
               {me && <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 rounded bg-gold px-1 text-[9px] font-bold text-ink">VOCÊ</span>}
             </div>
             <span className="w-full truncate text-center text-[11px] font-semibold text-white/85">{shortName(t)}</span>
-            {t.hp && <HpBar hp={t.hp} className="w-full" />}
+            {t.hp && combat && <HpBar hp={t.hp} className="w-full" />}
           </button>
         )
       })}

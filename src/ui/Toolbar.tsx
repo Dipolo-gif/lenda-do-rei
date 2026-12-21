@@ -8,6 +8,7 @@ import {
   Ruler,
   Sparkles,
   Sun,
+  Swords,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -29,6 +30,9 @@ export function Toolbar() {
   const hiQuality = useGame((s) => s.hiQuality)
   const toggleQuality = useGame((s) => s.toggleQuality)
   const panel = useGame((s) => s.panel)
+  const combat = useGame((s) => s.combat)
+  const startCombat = useGame((s) => s.startCombat)
+  const endCombat = useGame((s) => s.endCombat)
   const setPanel = useGame((s) => s.setPanel)
   const mobile = useIsMobile()
   const gm = viewer.kind === 'gm'
@@ -74,6 +78,12 @@ export function Toolbar() {
           <>
             <Sep />
             <B on={panel === 'add'} icon={<UserPlus size={19} />} tip="Adicionar personagem" onClick={() => setPanel('add')} />
+            <B
+              on={!!combat}
+              icon={<Swords size={19} />}
+              tip={combat ? 'Encerrar combate' : 'Declarar combate (todos desta cena)'}
+              onClick={() => (combat ? endCombat() : startCombat())}
+            />
             <B on={panel === 'scenes'} icon={<MapIcon size={20} />} tip="Cenas" onClick={() => setPanel('scenes')} />
             <B on={night} icon={night ? <Moon size={19} /> : <Sun size={19} />} tip={night ? 'Virar dia' : 'Virar noite'} onClick={toggleNight} />
           </>
@@ -190,6 +200,8 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
     ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
     ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
+    ['Combate (espadas)', 'Mestre declara: turnos por iniciativa, cada um anda até 9 m na sua vez'],
+    ['Janela / porta', 'dentro de casa, chegue perto para espiar o lado de fora'],
     ['Clicar num token', 'abre o menu (vida, condições…)'],
     ['Arrastar no vazio', 'move o mapa'],
     ['Roda do mouse / pinça', 'zoom'],

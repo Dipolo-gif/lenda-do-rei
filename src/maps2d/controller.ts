@@ -1,7 +1,7 @@
 import { walkSheetFor } from '../data/characters'
 import { samePos } from '../lib/grid'
 import { screen2D } from '../lib/labels'
-import { canControl, checkMove, WALK_SPEED } from '../lib/rules'
+import { canControl, checkMove, combatStatus, METERS_PER_CELL, pathMeters, reachableCells, WALK_SPEED, type MoveCheck } from '../lib/rules'
 import { playerToken, useGame, visibleTo } from '../store/useGame'
 import type { GridPos, Scene } from '../types'
 import { ambient, drawWorld, positionOnPath, prepare, T, type Actor, type Position, type Preview } from './board.mjs'
@@ -19,7 +19,12 @@ const KEYS: Record<string, [number, number]> = {
 }
 
 /** All input and labels use the same grid transform, in CSS pixels, regardless of DPR. */
-export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLImageElement) {
+/**
+ * Monta o mapa num <canvas>. Com `peek`, é só uma janelinha para espiar outro mapa
+ * (olhar pela janela/porta): centralizada nesse ponto, sem controles nem rótulos.
+ */
+export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLImageElement, options: { peek?: GridPos } = {}) {
+  const peek = options.peek
   const ctx = canvas.getContext('2d')!
   const cache = prepare(scene, image, (width, height) => Object.assign(document.createElement('canvas'), { width, height }))
   const walks = new Map<string, { path: GridPos[]; start: number }>()
@@ -53,13 +58,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   }
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight
-    chat = state().chatOpen && w >= 700
+    chat = !peek && state().chatOpen && w >= 700
     width = Math.max(1, w - (chat ? 344 : 0))
     height = Math.max(1, h)
     ratio = Math.min(2, window.devicePixelRatio || 1)
     canvas.width = Math.round(w * ratio)
     canvas.height = Math.round(h * ratio)
-    const fit = Math.min((width-(w < 700 ? 8 : 70))/(scene.width+1), (height-115)/(scene.depth+2))
+    const fit = peek ? 60 : Math.min((width-(w < 700 ? 8 : 70))/(scene.width+1), (height-115)/(scene.depth+2))
     scale = clamp(fit, scene.indoor ? 26 : 44, scene.indoor ? 108 : 76)
     const middle = { x: (scene.width-1)/2, y: (scene.depth-1)/2 }
     const start = owner?.pos ?? middle
@@ -67,6 +72,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     center(scene.indoor && scale <= fit ? middle : active?.pos ?? start)
     if (scene.indoor && scale <= fit) top += scale*.5 + (w >= 700 ? 25 : 0)
     if (focus) center(focus.pos)
+    if (peek) center(peek)
     bound()
   }
   const zoom = (p: GridPos, factor: number) => {
@@ -99,7 +105,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const s = state()
     if (time-last < (s.hiQuality ? 16 : 32)) return
     last = time
-    if (chat !== (s.chatOpen && canvas.clientWidth >= 700)) resize()
+    if (!peek && chat !== (s.chatOpen && canvas.clientWidth >= 700)) resize()
     actors = []
     for (const token of Object.values(s.tokens)) {
       if (token.sceneId !== scene.id || !visibleTo(s.viewer,token)) continue
@@ -140,7 +146,15 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       }
       actors.push({ token, pos, portrait, sheet })
     }
+    if (peek) {
+      ctx.resetTransform()
+      ctx.clearRect(0,0,canvas.width,canvas.height)
+      ctx.setTransform(ratio*scale/T,0,0,ratio*scale/T,left*ratio,top*ratio)
+      drawWorld(ctx, scene, cache, image, s, actors, time)
+      return
+    }
     stepWithKeys()
+    const reach = reachNow(s)
     screen2D.clear()
     for (const {token,pos} of actors) {
       const p = screen(pos)
@@ -159,9 +173,30 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     ctx.resetTransform()
     ctx.clearRect(0,0,canvas.width,canvas.height)
     ctx.setTransform(ratio*scale/T,0,0,ratio*scale/T,left*ratio,top*ratio)
-    drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview)
+    drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview, reach)
   }
   frame = requestAnimationFrame(draw)
+  /** Combate: casas que o personagem da vez ainda alcança (só para quem pode movê-lo). */
+  let reachCache: { tokens: unknown; combat: unknown; set?: Set<string> } = { tokens: null, combat: null }
+  const reachNow = (s: ReturnType<typeof state>) => {
+    const c = s.combat
+    if (!c || c.sceneId !== scene.id) return undefined
+    const cur = s.tokens[c.order[c.turn]]
+    if (!cur || cur.sceneId !== scene.id || !canControl(s.viewer, cur) || walks.has(cur.id)) return undefined
+    if (reachCache.tokens !== s.tokens || reachCache.combat !== c) {
+      const steps = Math.floor(combatStatus(c, cur).left / METERS_PER_CELL + 1e-6)
+      reachCache = { tokens: s.tokens, combat: c, set: reachableCells(scene, s.tokens, cur.id, steps) }
+    }
+    return reachCache.set
+  }
+  /** Regras do combate em cima do caminho (para a prévia ficar vermelha quando não dá). */
+  const withCombat = (check: MoveCheck, id: string): MoveCheck => {
+    const s = state(), t = s.tokens[id]
+    const st = combatStatus(s.combat, t)
+    if (!check.ok || !st.inCombat) return check
+    if (!st.myTurn) return s.viewer.kind === 'gm' ? check : { ok: false, reason: 'não é a sua vez' }
+    return pathMeters(check.path) > st.left + 1e-6 ? { ok: false, reason: 'movimento insuficiente' } : check
+  }
   /** Token que o teclado controla: o do jogador; para o Mestre, o selecionado. */
   const keyToken = () => {
     const s = state()
@@ -175,6 +210,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (!s.started || s.fade !== 'idle') return
     const t = keyToken()
     if (!t || walks.has(t.id)) return
+    const st = combatStatus(s.combat, t)
+    if (st.inCombat && (st.myTurn ? st.left < METERS_PER_CELL - 1e-6 : s.viewer.kind !== 'gm')) return
     let dx = 0, dy = 0
     for (const k of held) { const d = KEYS[k]; if (d) { dx += d[0]; dy += d[1] } }
     dx = Math.sign(dx); dy = Math.sign(dy)
@@ -243,7 +280,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     else if (id) {
       const t = s.tokens[id]
       if (t?.sceneId === scene.id && canControl(s.viewer,t) && !walks.has(id) && (!preview || !samePos(preview.to,hover)))
-        preview = {id,to:hover,check:checkMove(s.tokens,scene,id,hover)}
+        preview = {id,to:hover,check:withCombat(checkMove(s.tokens,scene,id,hover),id)}
     } else {
       left = offset.x+p.x-start.x
       top = offset.y+p.y-start.y
@@ -264,6 +301,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   }
   const events = new AbortController()
   const opts = {signal:events.signal}
+  if (!peek) {
   canvas.addEventListener('pointerdown',down,opts)
   canvas.addEventListener('pointermove',move,opts)
   for (const event of ['pointerup','pointercancel','lostpointercapture'] as const)
@@ -278,13 +316,14 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   }, opts)
   window.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()) }, opts)
   window.addEventListener('blur', () => held.clear(), opts)
+  }
   canvas.addEventListener('contextmenu',e=>e.preventDefault(),opts)
   canvas.addEventListener('wheel',e=>{
     e.preventDefault()
     zoom(local(e),Math.exp(-e.deltaY*.0015))
   },{...opts,passive:false})
   const debug = window as unknown as Record<string,unknown>
-  if (location.search.includes('debug')) debug.__vtt = {
+  if (!peek && location.search.includes('debug')) debug.__vtt = {
     game: useGame, checkMove, SCENES: state().scenes,
     screenOf: (_sceneId:string,p:GridPos) => {
       const a=screen(p), r=canvas.getBoundingClientRect()
@@ -296,8 +335,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     cancelAnimationFrame(frame)
     unsubscribe()
     observe.disconnect()
-    screen2D.clear()
+    if (!peek) screen2D.clear()
     cache.layer.width = 0
-    if (location.search.includes('debug')) delete debug.__vtt
+    if (!peek && location.search.includes('debug')) delete debug.__vtt
   }
 }

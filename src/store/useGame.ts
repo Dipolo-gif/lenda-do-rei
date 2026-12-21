@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
-import { WALK_SPEED, canControl, checkMove, freeCellNear, pathLength } from '../lib/rules'
-import type { ChatMessage, DiceResult, GridPos, Scene, Token, Viewer } from '../types'
+import { WALK_SPEED, canControl, checkMove, combatStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
+import type { ChatMessage, Combat, DiceResult, GridPos, Scene, Token, Viewer } from '../types'
 
 // ─── Estado do cliente ───────────────────────────────────────────────
 // Hoje tudo é local. Na etapa 3, as ações (mover, rolar, falar…) viram
@@ -28,6 +28,7 @@ type GameState = {
   fade: 'idle' | 'out' | 'in'
   toast: string | null
   night: boolean // dia/noite (só o Mestre controla)
+  combat: Combat | null // combate por turnos (o Mestre declara)
   hiQuality: boolean // sombras suaves + oclusão de ambiente
   arrivals: Record<string, number> // token → hora em que passou por um portal (para comemorar)
   walks: Record<string, GridPos[]> // último caminho de cada token (a animação segue ele)
@@ -64,6 +65,12 @@ type GameState = {
   placeAt: (sceneId: string, pos: GridPos) => void
   /** Mestre: tira um token do mapa */
   removeToken: (id: string) => void
+  /** Mestre: declara combate na cena que está vendo (rola iniciativa de todos) */
+  startCombat: () => void
+  /** passa a vez (Mestre, ou o jogador da vez) */
+  nextTurn: () => void
+  /** Mestre: encerra o combate (movimento volta a ser livre) */
+  endCombat: () => void
   sendToScene: (tokenId: string, sceneId: string) => void
   focusOn: (tokenId: string) => void
   say: (text: string) => void
@@ -108,6 +115,11 @@ export const useGame = create<GameState>((set, get) => {
     set((s) => ({ messages: [...s.messages.slice(-199), msg] }))
     if (!m.secret) getSync()?.message(msg)
   }
+  /** muda o combate aqui e na mesa online */
+  const setCombat = (combat: Combat | null) => {
+    set({ combat })
+    getSync()?.campaign({ combat })
+  }
   /** muda um token aqui e manda para a mesa online (se houver) */
   const changeToken = (id: string, patch: Partial<Token>, extra: { walk?: GridPos[]; arrived?: boolean } = {}) => {
     patchToken(id, patch)
@@ -125,6 +137,7 @@ export const useGame = create<GameState>((set, get) => {
     fade: 'idle',
     toast: null,
     night: false,
+    combat: null,
     hiQuality: true,
     arrivals: {},
     walks: {},
@@ -167,7 +180,7 @@ export const useGame = create<GameState>((set, get) => {
     },
     leave: () => {
       setSync(null) // desliga a mesa online (se houver)
-      set({ started: false, menuTokenId: null, panel: 'none' })
+      set({ started: false, menuTokenId: null, panel: 'none', combat: null, placing: null })
     },
     setViewer: (viewer) => set({ viewer, menuTokenId: null, ruler: null }),
     setGmScene: (gmSceneId) => set({ gmSceneId, menuTokenId: null, ruler: null }),
@@ -217,6 +230,11 @@ export const useGame = create<GameState>((set, get) => {
       }
       set({ placing: null, menuTokenId: id })
       changeToken(id, token, { arrived: true })
+      const c = get().combat
+      if (c && c.sceneId === sceneId) {
+        const roll = 1 + Math.floor(Math.random() * 20)
+        setCombat({ ...c, order: [...c.order, id], init: { ...c.init, [id]: roll } })
+      }
       set((st) => ({ arrivals: { ...st.arrivals, [id]: performance.now() } }))
     },
     removeToken: (id) => {
@@ -226,6 +244,49 @@ export const useGame = create<GameState>((set, get) => {
         return { tokens, menuTokenId: s.menuTokenId === id ? null : s.menuTokenId }
       })
       getSync()?.remove(id)
+      const c = get().combat
+      if (c?.order.includes(id)) {
+        const i = c.order.indexOf(id)
+        const order = c.order.filter((x) => x !== id)
+        if (!order.length) return setCombat(null)
+        const turn = i < c.turn ? c.turn - 1 : c.turn % order.length
+        setCombat({ ...c, order, turn, used: i === c.turn ? 0 : c.used })
+      }
+    },
+    startCombat: () => {
+      const s = get()
+      const sceneId = s.gmSceneId
+      const here = Object.values(s.tokens).filter((t) => t.sceneId === sceneId)
+      if (!here.length) return toast('Não há ninguém nesta cena para o combate')
+      const init: Record<string, number> = {}
+      for (const t of here) init[t.id] = 1 + Math.floor(Math.random() * 20)
+      // maior iniciativa primeiro; empate: jogadores antes dos NPCs
+      const order = here
+        .map((t) => t.id)
+        .sort((a, b) => init[b] - init[a] || Number(!!s.tokens[b].ownerId) - Number(!!s.tokens[a].ownerId))
+      setCombat({ sceneId, order, init, turn: 0, round: 1, used: 0 })
+      const list = order.filter((id) => !s.tokens[id].hidden).map((id) => `${s.tokens[id].name} ${init[id]}`).join(' · ')
+      post({ who: 'Mesa', color: '#e0533d', kind: 'system', text: `⚔️ Combate! Iniciativa (d20): ${list}` })
+    },
+    nextTurn: () => {
+      const c = get().combat
+      if (!c) return
+      const order = c.order.filter((id) => get().tokens[id])
+      if (!order.length) return setCombat(null)
+      let turn = c.turn + 1
+      let round = c.round
+      if (turn >= order.length) {
+        turn = 0
+        round++
+      }
+      setCombat({ ...c, order, turn, round, used: 0 })
+      const t = get().tokens[order[turn]]
+      if (t && !t.hidden) post({ who: 'Mesa', color: '#e0533d', kind: 'system', text: `Rodada ${round}: vez de ${t.name}` })
+    },
+    endCombat: () => {
+      if (!get().combat) return
+      setCombat(null)
+      post({ who: 'Mesa', color: '#e0533d', kind: 'system', text: 'Combate encerrado. Movimento livre de novo.' })
     },
 
     sendToScene: (tokenId, sceneId) => {
@@ -292,6 +353,23 @@ export const useGame = create<GameState>((set, get) => {
       if (!check.ok) {
         toast(`Não dá: ${check.reason}`)
         return false
+      }
+      // combate: só anda na sua vez, e só até o deslocamento (9 m)
+      const combat = get().combat
+      const st = combatStatus(combat, token)
+      if (st.inCombat) {
+        if (!st.myTurn && viewer.kind !== 'gm') {
+          toast('Combate: espere a sua vez')
+          return false
+        }
+        if (st.myTurn) {
+          const cost = pathMeters(check.path)
+          if (cost > st.left + 1e-6) {
+            toast(st.left > 0 ? `Combate: só restam ${fmtM(st.left)} de movimento` : 'Combate: seu movimento acabou neste turno')
+            return false
+          }
+          setCombat({ ...combat!, used: combat!.used + cost })
+        }
       }
 
       // 1) anda até a casa (inclusive a casa do portal). Cada cliente anima o
