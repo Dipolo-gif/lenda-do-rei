@@ -78,6 +78,8 @@ export type Portal = {
   local?: boolean
   /** As duas faces de uma mesma porta compartilham a tranca. */
   doorKey?: string
+  /** Casa extra de uma porta larga: tranca junto, mas sem rótulo próprio. */
+  ghost?: boolean
 }
 
 export type Ground =

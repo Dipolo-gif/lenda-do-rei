@@ -45,7 +45,7 @@ export function LabelsLayer() {
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
-      {scene.portals.map((p) => {
+      {scene.portals.filter((p) => !p.ghost).map((p) => {
         const inside = p.local ? [] : Object.values(allTokens).filter((t) => t.sceneId === p.targetScene && t.ownerId && visibleTo(viewer, t))
         const door = doorStatus(scene, p, allTokens, doors)
         const gm = viewer.kind === 'gm'

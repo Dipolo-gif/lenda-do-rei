@@ -208,6 +208,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     }
     spreadLabels()
     for (const portal of scene.portals) {
+      if (portal.ghost) continue
       if (sight && !sight.has(key(portal.at))) continue
       if (portal.local && scale < 13) continue
       const p = screen(portal.at)

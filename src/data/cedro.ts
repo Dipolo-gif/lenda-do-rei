@@ -2,13 +2,14 @@ import type { GridPos, Portal, Scene, Side } from '../types'
 // Paredes internas das plantas HD, detectadas na própria arte (tools/walls): tapam a passagem e a visão.
 import HOUSE_WALLS from './cedro-walls.json'
 import { TERRAIN, lineCells } from './cedro-terrain'
+import { INTERIORS } from './cedro-interiors'
 
 // Santa Vila do Cedro: as coordenadas da arte são convertidas à grade de
 // jogo. Cada bairro é um mapa próprio; não é uma miniatura clicável.
 type Point = [number, number]
 type Rect = [number, number, number, number]
 type Crop = [number, number, number, number]
-type Draft = { scene: Scene; open: Set<string>; opaque: Set<string>; artW: number; artH: number }
+type Draft = { scene: Scene; open: Set<string>; opaque: Set<string>; artW: number; artH: number; plan?: string }
 const k = (p: GridPos) => p.x + ',' + p.y
 const maps: Draft[] = []
 // A grade é uma malha fina de colisão, não a altura de um personagem.
@@ -225,9 +226,13 @@ function extra(id: string, name: string, index: number, outside: Draft, entrance
   }
   const layout = layouts[index]
   floor(d, [23, 24, 233, 194], [119, 190, 139, 218])
-  solid(d, ...layout.furn)
-  for (const wall of layout.closedWalls ?? []) wallLine(d, ...wall)
-  for (const wall of layout.walls ?? []) barrier(d, ...wall)
+  if (index <= 3 || !INTERIORS['extra-' + index]) solid(d, ...layout.furn)
+  const planKey = index <= 3 ? 'house-' + index : 'extra-' + index
+  d.plan = planKey
+  if (!INTERIORS[planKey]) {
+    for (const wall of layout.closedWalls ?? []) wallLine(d, ...wall)
+    for (const wall of layout.walls ?? []) barrier(d, ...wall)
+  }
   for (const p of layout.windows ?? []) windowAt(d, p, p[1] < 40 ? 'n' : p[0] < 120 ? 'w' : 'e')
   join(outside, entrance, name, d, [128, 209], 'Sair', true)
   const detected = index <= 3 ? (HOUSE_WALLS as Record<string, { walls: string; open: string }>)['house-' + index + '-hd'] : undefined
@@ -257,15 +262,17 @@ function service(id: string, name: string, index: number, outside: Draft, entran
     [[16, 33, 52, 79], [15, 126, 47, 151], [108, 37, 147, 78], [189, 37, 227, 78], [108, 138, 147, 178], [189, 138, 227, 178]],
     [[34, 35, 234, 65], [47, 77, 96, 140], [113, 77, 162, 140], [185, 90, 228, 122], [34, 164, 80, 178], [112, 160, 149, 177], [176, 160, 208, 178]],
   ]
-  solid(d, ...obstacles[index])
-  if (index === 0) {
+  // planta marcada à mão: os móveis vêm de lá (estes retângulos eram de outra arte)
+  if (!INTERIORS['service-' + index]) solid(d, ...obstacles[index])
+  d.plan = 'service-' + index
+  if (index === 0 && !INTERIORS[d.plan]) {
     barrier(d, [139, 22], [139, 144], [139, 97], 'Acesso às celas')
     barrier(d, [139, 96], [234, 96], [159, 96], 'Sala de interrogatório')
   }
-  if (index === 1) {
+  if (index === 1 && !INTERIORS[d.plan]) {
     for (const [l, r, x] of [[23, 99, 83], [99, 168, 158], [168, 235, 221]]) barrier(d, [l, 98], [r, 98], [x, 98], 'Consultório')
   }
-  if (index === 4) {
+  if (index === 4 && !INTERIORS[d.plan]) {
     for (const [l, r, x] of [[85, 163, 109], [163, 235, 191]]) {
       barrier(d, [l, 91], [r, 91], [x, 91], 'Quarto')
       barrier(d, [l, 113], [r, 113], [x, 113], 'Quarto')
@@ -309,6 +316,32 @@ extra('cedro_armazem_academia', 'Armazém de treinamento', 6, academia, [428, 36
 export const CEDRO_START = nearest(cidade, [295, 435], true)
 // Materializa a grade de colisão e mantém a arte intacta.
   // mapas de rua: tudo caminhável, menos prédios, água e cercas marcados à mão
+// plantas internas marcadas à mão: paredes, portas (trancáveis) e correções
+for (const d of maps) {
+  const plan = d.plan ? INTERIORS[d.plan] : undefined
+  if (!plan) continue
+  const { scene, open, opaque } = d
+  const cells = (b: [number, number, number, number]) => {
+    const out: string[] = []
+    for (let y = Math.max(0, b[1]); y <= Math.min(scene.depth - 1, b[3]); y++)
+      for (let x = Math.max(0, b[0]); x <= Math.min(scene.width - 1, b[2]); x++) out.push(x + ',' + y)
+    return out
+  }
+  for (const b of plan.solid ?? []) for (const c of cells(b)) open.delete(c)
+  for (const b of plan.open ?? []) for (const c of cells(b)) { open.add(c); opaque.delete(c) }
+  for (const b of plan.wallBoxes ?? []) for (const c of cells(b)) { open.delete(c); opaque.add(c) }
+  for (const l of plan.walls ?? []) for (const [x, y] of lineCells(l)) {
+    if (x < 0 || y < 0 || x >= scene.width || y >= scene.depth) continue
+    open.delete(x + ',' + y); opaque.add(x + ',' + y)
+  }
+  for (const l of plan.bars ?? []) for (const [x, y] of lineCells(l)) open.delete(x + ',' + y)
+  plan.doors?.forEach((door, i) => door.cells.forEach(([x, y], j) => {
+    const c = x + ',' + y
+    open.add(c); opaque.delete(c)
+    scene.portals.push({ id: scene.id + '_door_' + i + '_' + j, at: { x, y }, label: door.name, targetScene: scene.id,
+      spawn: { x, y }, local: true, doorKey: scene.id + '_door_' + i, ...(j ? { ghost: true } : {}) })
+  }))
+}
 for (const d of maps) {
   const { scene, open, opaque } = d
   const t = TERRAIN[scene.id]
