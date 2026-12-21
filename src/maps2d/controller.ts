@@ -12,6 +12,9 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
 const state = useGame.getState
 type Dir = 'down' | 'left' | 'right' | 'up'
+const facing = new Map<string, { left?: boolean; dir: Dir }>() // para onde cada boneco olhava quando parou
+/** Para onde o boneco está virado agora (usado ao sentar onde ele está). */
+export const facingOf = (id: string): Dir | undefined => facing.get(id)?.dir
 const dirOf = (p: Position): Dir =>
   Math.abs(p.dy ?? 0) > Math.abs(p.dx ?? 0) ? ((p.dy ?? 0) > 0 ? 'down' : 'up') : (p.dx ?? 0) < 0 ? 'left' : 'right'
 const KEYS: Record<string, [number, number]> = {
@@ -40,9 +43,12 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const walks = new Map<string, { path: GridPos[]; start: number }>()
   const portraits = new Map<string, HTMLImageElement>()
   const pointers = new Map<number, GridPos>()
-  const facing = new Map<string, { left?: boolean; dir: Dir }>() // para onde cada boneco olhava quando parou
   const sheets = new Map<string, HTMLImageElement>() // folhas de caminhada (4 direções)
   const held = new Set<string>() // teclas de andar seguradas (WASD / setas)
+  const sitting = new Map<string, { k: string; start: number }>() // quando cada um sentou (anima a sentada)
+  const mountedAt = performance.now()
+  let lastTap: { t: number; x: number; y: number } | undefined
+  let tapKey: { id: string; t: number } | undefined // Mestre: quem estava selecionado antes do clique no vazio
   let keyTarget: string | null = state().menuTokenId // Mestre: último token que ele clicou
   const initial = state()
   const owner = initial.viewer.kind === 'player' ? playerToken(initial.tokens, initial.viewer.playerId) : null
@@ -127,8 +133,19 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       const walk = walks.get(token.id)
       let pos: Position = walk ? positionOnPath(walk.path, time-walk.start, walkSpeed) : token.pos
       if (walk && !pos.moving) walks.delete(token.id)
+      const seat = !walk && token.id !== gesture?.id ? token.seat : undefined
+      if (seat) {
+        // sentado: desliza do lugar onde parou até a cadeira e dobra as pernas
+        const k = `${token.pos.x},${token.pos.y}>${seat.x},${seat.y}`
+        let sit = sitting.get(token.id)
+        if (sit?.k !== k) sitting.set(token.id, sit = { k, start: time - mountedAt < 600 ? -1e9 : time })
+        const e = Math.min(1, (time - sit.start) / 340), ease = 1 - (1 - e) * (1 - e)
+        pos = { x: token.pos.x + (seat.x - token.pos.x) * ease, y: token.pos.y + (seat.y - token.pos.y) * ease,
+          dir: seat.dir, left: seat.dir === 'left' ? true : seat.dir === 'right' ? false : facing.get(token.id)?.left, seated: ease }
+        facing.set(token.id, { left: pos.left, dir: seat.dir })
+      } else sitting.delete(token.id)
       // parado: NPCs passeiam um pouco e olham em volta (só na tela)
-      if (!pos.moving && token.id !== gesture?.id && token.id !== s.menuTokenId) {
+      if (!seat && !pos.moving && token.id !== gesture?.id && token.id !== s.menuTokenId) {
         const a = ambient(token, time)
         pos = { ...pos, x: pos.x + a.dx, y: pos.y + a.dy, moving: a.moving, left: a.left, stroll: a.stroll }
       }
@@ -137,7 +154,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         const dir = dirOf(pos)
         facing.set(token.id, { left: pos.left ?? was?.left, dir })
         pos = { ...pos, dir, left: pos.left ?? was?.left }
-      } else if (was) pos = { ...pos, dir: was.dir, left: pos.left ?? was.left }
+      } else if (was && !seat) pos = { ...pos, dir: was.dir, left: pos.left ?? was.left }
       if (walk && token.id === owner?.id && !gesture) {
         const p = screen(pos)
         const headroom = Math.min(height * .45, Math.max(105, bodyScale * 64 / 48 * scale + 24))
@@ -175,7 +192,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     for (const {token,pos} of actors) {
       const p = screen(pos)
       if (scale * bodyScale >= 37 || token.ownerId || token.id === s.menuTokenId || (hover && samePos(token.pos,hover)))
-        screen2D.set('token:'+token.id, {x:p.x, y:p.y-(bodyScale*64/48-.375)*scale-12})
+        screen2D.set('token:'+token.id, {x:p.x, y:p.y-(bodyScale*64/48*(1-.2*(pos.seated ?? 0))-.375)*scale-12})
     }
     spreadLabels()
     for (const portal of scene.portals) {
@@ -316,7 +333,11 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler,
       grab: feet && { x: start.x-feet.x, y: start.y-feet.y } }
     if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:ruler})
-    if (!token) { s.openMenu(null); keyTarget = null }
+    if (!token) {
+      const kt = keyToken()
+      if (kt) tapKey = { id: kt.id, t: performance.now() }
+      s.openMenu(null); keyTarget = null
+    }
   }
   const move = (e: PointerEvent) => {
     const p = local(e), s = state()
@@ -357,6 +378,19 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       useGame.setState({ areaDraft: null })
       gesture = undefined
       return
+    }
+    // dois cliques/toques num lugar: o seu personagem anda até lá e senta (cadeira, banco, sofá, chão)
+    if (e.type === 'pointerup' && gesture && !id && !gesture.ruler && !gesture.moved && s.tool === 'move' && !s.placing) {
+      const p = local(e), now = performance.now()
+      if (lastTap && now - lastTap.t < 420 && distance(p, lastTap) < 26) {
+        lastTap = undefined
+        const t = keyToken() ?? (tapKey && now - tapKey.t < 1500 ? s.tokens[tapKey.id] : undefined)
+        const cell = grid(p)
+        if (t && t.sceneId === scene.id && canControl(s.viewer, t) && !walks.has(t.id))
+          s.sit(t.id, { x: clamp(cell.x, 0, scene.width - 1), y: clamp(cell.y, 0, scene.depth - 1) })
+        else if (!t && s.viewer.kind === 'gm')
+          useGame.setState({ toast: 'Clique num personagem e depois dê dois cliques onde ele deve sentar.' })
+      } else lastTap = { t: now, x: p.x, y: p.y }
     }
     if (e.type === 'pointerup' && id && s.tokens[id]?.sceneId === scene.id && visibleTo(s.viewer,s.tokens[id])) {
       const p = local(e), t = s.tokens[id]

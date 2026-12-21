@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
-import { blockedCells, inBounds, key } from '../lib/grid'
+import { blockedCells, inBounds, key, samePos } from '../lib/grid'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
-import { walkSpeedFor, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
-import type { Area, AreaShape, ChatMessage, Combat, DiceResult, DoorState, GridPos, Scene, Token, Viewer } from '../types'
+import { walkSpeedFor, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters, seatSpot } from '../lib/rules'
+import type { Area, AreaShape, ChatMessage, Combat, DiceResult, DoorState, GridPos, Scene, Seat, Token, Viewer } from '../types'
 
 // ─── Estado do cliente ───────────────────────────────────────────────
 // Hoje tudo é local. Na etapa 3, as ações (mover, rolar, falar…) viram
@@ -58,6 +58,10 @@ type GameState = {
   setViewer: (v: Viewer) => void
   setGmScene: (id: string) => void
   moveToken: (tokenId: string, to: GridPos) => boolean
+  /** Senta na casa (cadeira, banco, sofá, chão). Se precisar, anda até lá antes. */
+  sit: (tokenId: string, cell: GridPos, dir?: Seat['dir']) => boolean
+  /** Levanta (andar também levanta). */
+  stand: (tokenId: string) => void
   toggleNight: () => void
   toggleQuality: () => void
   setTool: (t: Tool) => void
@@ -405,6 +409,35 @@ export const useGame = create<GameState>((set, get) => {
       return true
     },
 
+    sit: (tokenId, cell, dir) => {
+      const { tokens, scenes, viewer, doors } = get()
+      const token = tokens[tokenId]
+      if (!token || !canControl(viewer, token)) return false
+      const scene = scenes[token.sceneId]
+      const spot = seatSpot(scene, tokens, tokenId, cell, viewer.kind === 'gm' ? undefined : doors)
+      if (!spot) {
+        toast('🪑 Não dá pra sentar aí.')
+        return false
+      }
+      let facing = dir ?? spot.dir
+      if (!samePos(spot.stand, token.pos)) {
+        if (!get().moveToken(tokenId, spot.stand)) return false
+        // chegou andando: fica virado para o lado que vinha (ex.: de frente para a mesa)
+        const path = get().walks[tokenId] ?? []
+        const a = path[path.length - 2], b = path[path.length - 1]
+        if (!facing && a && b) {
+          const dx = b.x - a.x, dy = b.y - a.y
+          facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+        }
+      }
+      changeToken(tokenId, { seat: { x: cell.x, y: cell.y, dir: facing ?? token.seat?.dir ?? 'down' } })
+      set({ menuTokenId: null })
+      return true
+    },
+    stand: (tokenId) => {
+      const token = get().tokens[tokenId]
+      if (token?.seat && canControl(get().viewer, token)) changeToken(tokenId, { seat: undefined })
+    },
     moveToken: (tokenId, to) => {
       const { tokens, scenes, viewer } = get()
       const token = tokens[tokenId]
@@ -451,7 +484,7 @@ export const useGame = create<GameState>((set, get) => {
       // 1) anda até a casa (inclusive a casa do portal). Cada cliente anima o
       //    caminho sozinho: pela rede vão só a casa final e o caminho.
       set((s) => ({ walks: { ...s.walks, [tokenId]: check.path }, menuTokenId: null }))
-      changeToken(tokenId, { pos: to }, { walk: check.path })
+      changeToken(tokenId, token.seat ? { pos: to, seat: undefined } : { pos: to }, { walk: check.path })
       if (!check.portal) return true
       const walkMs = (pathLength(check.path) / walkSpeedFor(scene)) * 1000 + 120
 

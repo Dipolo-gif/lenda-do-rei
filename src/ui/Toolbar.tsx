@@ -213,6 +213,7 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
   const close = () => useGame.setState({ panel: 'none' })
   const rows: [string, string][] = [
     ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
+    ['Dois cliques num lugar', 'o personagem vai até lá e senta (cadeira, banco, sofá…); andar levanta'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
     ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
     ['Combate (espadas)', 'Mestre declara: turnos por iniciativa, cada um anda até 9 m na sua vez'],

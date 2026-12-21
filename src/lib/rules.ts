@@ -1,5 +1,6 @@
-import type { Combat, DoorState, GridPos, Portal, Scene, Token, Viewer } from '../types'
+import type { Combat, DoorState, GridPos, Portal, Scene, Seat, Token, Viewer } from '../types'
 import { blockedCells, inBounds, key, samePos } from './grid'
+import { opaqueGrid } from './vision'
 
 // ─── Regras do jogo (puras, sem React) ───────────────────────────────
 // Este arquivo é pensado para ser reaproveitado no SERVIDOR na etapa 3:
@@ -219,3 +220,41 @@ export function areaSize(a: { shape: string; from: GridPos; to: GridPos }, scene
   return fmtM(len * unit)
 }
 
+
+/**
+ * Sentar: em qualquer casa livre (cadeira desenhada no chão, banco, o próprio chão)
+ * ou num móvel (sofá, banco, cama, cadeira marcada como obstáculo). No móvel, o
+ * boneco para de pé na casa livre mais perto (até ~1,2 m) e senta "em cima".
+ * Paredes, prédios, água e portas não servem. Devolve onde ficar de pé.
+ */
+export function seatSpot(
+  scene: Scene, tokens: Record<string, Token>, tokenId: string, cell: GridPos, doors?: Record<string, DoorState>,
+): { stand: GridPos; dir?: Seat['dir'] } | null {
+  const me = tokens[tokenId]
+  if (!me || !inBounds(cell, scene)) return null
+  if (scene.portals.some((p) => samePos(p.at, cell))) return null
+  const others = Object.values(tokens).filter((t) => t.id !== tokenId && t.sceneId === scene.id)
+  const taken = (p: GridPos) => others.some((t) => samePos(t.pos, p) || (t.seat && samePos(t.seat, p)))
+  if (taken(cell)) return null
+  const blocked = blockedCells(scene)
+  const reach = (p: GridPos) => samePos(me.pos, p) ? 1 : findPath(scene, me.pos, p, tokens, tokenId, doors)?.length ?? 0
+  if (!blocked.has(key(cell))) return reach(cell) ? { stand: cell } : null
+  if (opaqueGrid(scene)[cell.y * scene.width + cell.x]) return null
+  if ((scene.water ?? []).some((w) => samePos(w, cell))) return null
+  const portals = new Set(scene.portals.map((p) => key(p.at)))
+  const R = Math.max(1, Math.round(1.2 / metersPerCell(scene)))
+  let best: { p: GridPos; d: number; len: number } | null = null
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const p = { x: cell.x + dx, y: cell.y + dy }
+    if (!inBounds(p, scene) || blocked.has(key(p)) || portals.has(key(p)) || taken(p)) continue
+    const d = Math.hypot(dx, dy)
+    if (best && d > best.d + 1e-6) continue
+    const len = reach(p)
+    if (!len) continue
+    if (!best || d < best.d - 1e-6 || len < best.len) best = { p, d, len }
+  }
+  if (!best) return null
+  const dx = cell.x - best.p.x, dy = cell.y - best.p.y
+  const dir: Seat['dir'] = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+  return { stand: best.p, dir }
+}

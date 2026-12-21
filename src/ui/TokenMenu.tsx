@@ -1,9 +1,10 @@
 import { CharacterPicker } from './CharacterPicker'
-import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, Shield, Trash2, X } from 'lucide-react'
+import { Armchair, Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, Shield, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { shrinkImage } from '../lib/images'
 import { screen2D } from '../lib/labels'
 import { canControl } from '../lib/rules'
+import { facingOf } from '../maps2d/controller'
 import { useGame } from '../store/useGame'
 import type { Token } from '../types'
 import { CONDITIONS, HpBar, Portrait, Sheet, shortName, useIsMobile } from './common'
@@ -189,6 +190,15 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
         {edit && token.image && (
           <button className="btn text-xs" onClick={() => update(token.id, { image: undefined })}>
             <Box size={15} /> Usar boneco
+          </button>
+        )}
+        {edit && (
+          <button
+            className={`btn text-xs ${token.seat ? 'ring-1 ring-gold/60 text-gold-soft' : ''}`}
+            onClick={() => (token.seat ? useGame.getState().stand(token.id) : useGame.getState().sit(token.id, token.pos, facingOf(token.id)))}
+            title="Sentar onde está. Dica: dê dois cliques numa cadeira, banco ou sofá para ir até lá e sentar."
+          >
+            <Armchair size={15} /> {token.seat ? 'Levantar' : 'Sentar'}
           </button>
         )}
         {gm && (

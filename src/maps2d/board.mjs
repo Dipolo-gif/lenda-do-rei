@@ -88,7 +88,26 @@ export function ambient(t,time){
  * da parte de baixo). Andando de lado, as pernas balançam alternadas; andando para
  * cima/baixo, sobem alternadas. Funciona com qualquer imagem de corpo inteiro.
  */
+// Sentado: o tronco desce e as pernas dobram (encurtam; de lado, os joelhos vão
+// para a frente). Funciona com qualquer boneco, sem precisar de desenho próprio.
+const SEAT_HIP_SHEET=.62, SEAT_HIP=.68
+function sitting(c,src,sx,sy,sw,sh,w,h,y0,dir,k,hip){
+  const cut=Math.round(sh*hip), legH=h*(1-hip), drop=legH*.5*k
+  const fwd=dir==='right'?1:dir==='left'?-1:0
+  const torso=()=>c.drawImage(src,sx,sy,sw,cut,-w/2,y0+drop,w,h*hip+.5)
+  const legs=()=>{
+    c.save();c.translate(0,y0+h*hip+drop)
+    if(fwd)c.transform(1,0,fwd*.85*k,1,0,0)
+    c.drawImage(src,sx,sy+cut,sw,sh-cut,-w/2,0,w,legH-drop)
+    c.restore()
+  }
+  // de lado, o quadril fica no assento (o corpo recua); de costas, desce até o assento
+  c.save();c.translate(-fwd*w*.14*k,dir==='up'?h*.1*k:0)
+  if(dir==='up'){legs();torso()}else{torso();legs()}
+  c.restore()
+}
 function figure(c,src,sx,sy,sw,sh,w,h,g){
+  if(g.seated){sitting(c,src,sx,sy,sw,sh,w,h,-h,g.dir,g.seated,SEAT_HIP);return}
   if(!g.moving){c.drawImage(src,sx,sy,sw,sh,-w/2,-h,w,h);return}
   const hip=.72, top=Math.floor(sh*hip), legH=sh-top, half=sw/2, dh=h*(1-hip)
   const amp=g.stroll?.5:1
@@ -292,14 +311,15 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
       const col=pos.moving?Math.floor(turn/(2*Math.PI)*4)%4:1
       const h=SHEET_H*PERSON/SHEET_BODY, w=SHEET_W*h/SHEET_H
       c.scale(sx,sy)
-      c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
+      if(pos.seated)sitting(c,walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
+      else c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
       c.restore()
       if(age<900)sparkles(c,x,y,age,seed,t.hidden)
       c.restore()
       continue
     }
     c.scale(pos.left?-sx:sx,sy)
-    const gait={moving:pos.moving,stroll:pos.stroll,swing,vertical:Math.abs(pos.dy??0)>Math.abs(pos.dx??1)}
+    const gait={moving:pos.moving,stroll:pos.stroll,swing,vertical:Math.abs(pos.dy??0)>Math.abs(pos.dx??1),seated:pos.seated}
     if(t.image&&portrait?.naturalWidth){
       const factor=Math.min(PERSON_W/portrait.naturalWidth,PERSON/portrait.naturalHeight)
       const w=portrait.naturalWidth*factor,h=portrait.naturalHeight*factor

@@ -110,6 +110,8 @@ export type Scene = {
   portals: Portal[]
 }
 
+export type Seat = GridPos & { dir: 'down' | 'left' | 'right' | 'up' }
+
 export type Player = { id: string; name: string; color: string; tokenId: string }
 
 export type Token = {
@@ -125,6 +127,8 @@ export type Token = {
   conditions?: ConditionId[] // envenenado, caído…
   hidden?: boolean // escondido dos jogadores (só o Mestre vê)
   speed?: number // deslocamento por turno no combate, em metros (padrão 9 m)
+  /** Sentado: a casa da cadeira/banco/sofá (pode ser um móvel) e para onde olha. Andar levanta. */
+  seat?: Seat
   guard?: boolean // vigia: bloqueia portas a até 2 casas e avisa o Mestre quando alguém chega perto
 }
 
