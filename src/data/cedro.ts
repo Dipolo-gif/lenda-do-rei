@@ -345,7 +345,13 @@ for (const d of maps) {
       for (let r = 0; r < 5 && !at; r++)
         for (let y = wy - r; y <= wy + r && !at; y++) for (let x = wx - r; x <= wx + r && !at; x++)
           if (Math.max(Math.abs(x - wx), Math.abs(y - wy)) === r && open.has(x + ',' + y) && !doorsAt.has(x + ',' + y)) at = { x, y }
-      if (at) scene.pieces.push({ kind: 'wall', at, side: wy < scene.depth / 2 ? 'n' : 's', variant: 'window' })
+      if (!at) continue
+      // lado da janela = onde está a parede mais perto (para fora do prédio)
+      let side: Side = wy < scene.depth / 2 ? 'n' : 's'
+      for (let r = 1, found = false; r <= 5 && !found; r++)
+        for (const [dx, dy, sd] of [[0, -1, 'n'], [0, 1, 's'], [-1, 0, 'w'], [1, 0, 'e']] as const)
+          if (!found && opaque.has(at.x + dx * r + ',' + (at.y + dy * r))) { side = sd; found = true }
+      scene.pieces.push({ kind: 'wall', at, side, variant: 'window' })
     }
   }
   if (plan.seats) scene.seats = plan.seats.map(([box, dir]) => ({ box, dir }))
@@ -368,6 +374,7 @@ for (const d of maps) {
         for (let x = Math.max(0, b[0]); x <= Math.min(scene.width - 1, b[2]); x++) fn(x + ',' + y)
     }
     for (const b of t.buildings) box(b, (c) => { open.delete(c); opaque.add(c) })
+    scene.buildings = t.buildings
     for (const b of t.water ?? []) box(b, (c) => open.delete(c))
     for (const l of [...(t.waterLines ?? []), ...(t.fences ?? [])]) for (const [x, y] of lineCells(l)) open.delete(x + ',' + y)
     scene.water = undefined

@@ -1,4 +1,4 @@
-import type { Combat, DoorState, GridPos, Portal, Scene, Seat, Token, Viewer } from '../types'
+import type { Combat, DoorState, GridPos, Portal, Scene, Seat, Side, Token, Viewer } from '../types'
 import { blockedCells, inBounds, key, samePos } from './grid'
 import { opaqueGrid } from './vision'
 
@@ -210,8 +210,43 @@ export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scen
   const door = exits.find((p) => near(p.at) && doors[p.doorKey ?? p.id] !== 'locked') // porta trancada não deixa ver
   if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }
   const win = scene.pieces.find((p) => p.kind === 'wall' && (p.variant === 'window' || p.variant === 'arched') && near(p.at))
-  if (win && exits[0]) return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: exits[0].spawn }
+  if (win && win.kind === 'wall' && exits[0])
+    return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: windowView(scene, win.at, win.side, exits[0], scenes) }
   return null
+}
+
+/**
+ * O que se vê por uma janela: o ponto da rua do lado daquela janela.
+ * A planta tem a porta de entrada embaixo; no mapa de fora o prédio pode estar virado
+ * para qualquer lado, então a planta é girada até a porta bater com a entrada lá fora.
+ */
+export function windowView(scene: Scene, at: GridPos, side: Side, exit: Portal, scenes: Record<string, Scene>): GridPos {
+  const out = scenes[exit.targetScene]
+  const entrance = out?.portals.find((p) => !p.local && p.targetScene === scene.id)?.at ?? exit.spawn
+  let best: [number, number, number, number] | undefined, bd = Infinity
+  for (const b of out?.buildings ?? []) {
+    const d = Math.hypot(Math.max(b[0] - entrance.x, 0, entrance.x - b[2]), Math.max(b[1] - entrance.y, 0, entrance.y - b[3]))
+    if (d < bd) { bd = d; best = b }
+  }
+  if (!out || !best || bd > 6) return exit.spawn
+  const [x0, y0, x1, y1] = best
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2
+  // para que lado do prédio fica a porta de entrada lá fora
+  const gaps = { down: entrance.y - y1, up: y0 - entrance.y, left: x0 - entrance.x, right: entrance.x - x1 }
+  const face = (Object.keys(gaps) as (keyof typeof gaps)[]).reduce((a, b) => (gaps[b] > gaps[a] ? b : a))
+  // gira um vetor da planta (porta embaixo) para o mapa de fora
+  const rot = ([a, b]: [number, number]): [number, number] =>
+    face === 'down' ? [a, b] : face === 'up' ? [-a, -b] : face === 'left' ? [-b, a] : [b, -a]
+  const [ox, oy] = rot([(at.x + 0.5) / scene.width - 0.5, (at.y + 0.5) / scene.depth - 0.5])
+  const normal: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }
+  const [nx, ny] = rot(normal[side])
+  let X = cx + ox * w, Y = cy + oy * h
+  // um pouco para fora da parede, olhando a rua
+  if (nx) X = nx > 0 ? x1 + 4 : x0 - 4
+  if (ny) Y = ny > 0 ? y1 + 4 : y0 - 4
+  // perto da borda do mapa, segura a vista para não mostrar o vazio de fora
+  const m = 6
+  return { x: Math.max(m, Math.min(out.width - 1 - m, Math.round(X))), y: Math.max(m, Math.min(out.depth - 1 - m, Math.round(Y))) }
 }
 
 // ─── Portas trancadas e guardas ──────────────────────────────────────

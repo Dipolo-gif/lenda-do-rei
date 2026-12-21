@@ -1,7 +1,7 @@
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { ArrowLeft, KeyRound, LogIn, MailCheck, UserPlus } from 'lucide-react'
 import { useState } from 'react'
-import { ONLINE, auth } from '../../online/firebase'
+import { ONLINE, SEPARATE_TAB, auth } from '../../online/firebase'
 import { authError, useAccount } from '../../store/useAccount'
 
 /**
@@ -31,6 +31,11 @@ export function Login() {
           <div className="title text-[12px] font-semibold tracking-[.35em] text-gold/80 uppercase">Mesa virtual</div>
           <h1 className="title mt-1 text-5xl font-bold text-gold-soft drop-shadow-[0_2px_12px_rgb(217_180_90/.35)]">Cuthullus</h1>
           <p className="mt-2 text-sm text-white/60">Suas campanhas, seus personagens, um mundo que muda para cada jogador.</p>
+          {SEPARATE_TAB && (
+            <p className="mx-auto mt-3 max-w-xs rounded-lg bg-gold/10 px-3 py-2 text-xs text-gold-soft">
+              Aba separada: entre com outra conta. Ela só fica conectada nesta aba e não mexe na conta das outras abas.
+            </p>
+          )}
         </div>
 
         <form

@@ -1,7 +1,8 @@
-import { Check, ChevronDown, Copy, Crown, LogOut, Play, Plus, Swords, Trash2, UserCog, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Copy, Crown, LogOut, Play, Plus, Swords, Trash2, UserCog, UserPlus, Users, X } from 'lucide-react'
 import { useState } from 'react'
 import { COVERS, type Campaign, type Character, authError, useAccount } from '../../store/useAccount'
 import { MembersSheet } from './MembersSheet'
+import { ONLINE, SEPARATE_TAB, openSeparateTab } from '../../online/firebase'
 import { CharacterEditor } from './CharacterEditor'
 
 /** Painel inicial (depois do login): Campanhas e Personagens. */
@@ -65,6 +66,16 @@ function ProfileMenu() {
       {open && (
         <div className="panel anim-rise absolute top-full right-0 z-20 mt-2 w-56 p-2">
           <div className="truncate px-2 pt-1 pb-2 text-xs text-white/45">{profile.email}</div>
+          {SEPARATE_TAB && <div className="mx-2 mb-2 rounded-md bg-gold/10 px-2 py-1 text-[11px] text-gold-soft">Aba separada: esta conta só vale nesta aba</div>}
+          {ONLINE && (
+            <button
+              onClick={() => { setOpen(false); openSeparateTab() }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5"
+              title="Abre uma aba nova onde você entra com outra conta, sem sair desta"
+            >
+              <UserPlus size={15} /> Outra conta (nova aba)
+            </button>
+          )}
           <button onClick={logout} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm hover:bg-white/5">
             <LogOut size={15} /> Sair
           </button>

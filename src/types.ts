@@ -110,6 +110,8 @@ export type Scene = {
   blocked?: GridPos[] // casas bloqueadas extras (ex.: paredes marcadas pelo Mestre)
   pieces: Piece[]
   portals: Portal[]
+  /** Mapas de rua: prédios (x0, y0, x1, y1), para saber o que cada janela enxerga lá fora. */
+  buildings?: [number, number, number, number][]
   /** Lugares de sentar com direção certa (bancos da igreja olham o altar, sofás olham a mesa...). */
   seats?: { box: [number, number, number, number]; dir: 'down' | 'left' | 'right' | 'up' }[]
 }
