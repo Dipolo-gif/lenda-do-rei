@@ -211,7 +211,10 @@ export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scen
   if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }
   const win = scene.pieces.find((p) => p.kind === 'wall' && (p.variant === 'window' || p.variant === 'arched') && near(p.at))
   if (win && win.kind === 'wall' && exits[0])
-    return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: windowView(scene, win.at, win.side, exits[0], scenes) }
+    return {
+      kind: 'janela' as const, sceneId: exits[0].targetScene, center: windowView(scene, win.at, win.side, exits[0], scenes),
+      where: ({ s: 'da frente', n: 'dos fundos', w: 'do lado esquerdo', e: 'do lado direito' } as const)[win.side],
+    }
   return null
 }
 

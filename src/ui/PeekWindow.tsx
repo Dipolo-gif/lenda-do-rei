@@ -41,7 +41,8 @@ export function PeekWindow() {
         <div className="panel anim-pop pointer-events-auto absolute bottom-20 left-1/2 w-[min(640px,92vw)] -translate-x-1/2 overflow-hidden p-0">
           <div className="flex items-center justify-between px-3 py-1.5 text-xs">
             <span className="text-gold-soft">
-              {label} · <span className="text-white/60">{scenes[peek.sceneId]?.name}</span>
+              {label}
+              {peek.kind === 'janela' && <span className="text-white/80"> {peek.where}</span>} · <span className="text-white/60">{scenes[peek.sceneId]?.name}</span>
             </span>
             <button className="icon-btn h-7 w-7" onClick={() => setOpen(false)} aria-label="Parar de olhar">
               <X size={15} />
