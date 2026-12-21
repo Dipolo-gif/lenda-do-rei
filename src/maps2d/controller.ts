@@ -1,4 +1,4 @@
-import { walkSheetFor } from '../data/characters'
+import { sitSheetFor, walkSheetFor } from '../data/characters'
 import { key, samePos } from '../lib/grid'
 import { visibleCells } from '../lib/vision'
 import { screen2D } from '../lib/labels'
@@ -177,7 +177,14 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         sheet.src = sheetUrl
         sheets.set(sheetUrl, sheet)
       }
-      actors.push({ token, pos, portrait, sheet })
+      const sitUrl = token.seat ? sitSheetFor(token.image) : undefined
+      let sitSheet = sitUrl ? sheets.get(sitUrl) : undefined
+      if (sitUrl && !sitSheet) {
+        sitSheet = new Image()
+        sitSheet.src = sitUrl
+        sheets.set(sitUrl, sitSheet)
+      }
+      actors.push({ token, pos, portrait, sheet, sitSheet })
     }
     if (peek) {
       ctx.resetTransform()

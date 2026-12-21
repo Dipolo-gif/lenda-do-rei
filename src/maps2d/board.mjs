@@ -5,6 +5,9 @@ const PERSON=64, PERSON_W=54
 const NPC_BOX=Math.round(PERSON*128/124) // os bonecos da folha ocupam 124 dos 128 px
 // folhas de caminhada das personagens: quadros 128×160, corpo com 148 px, pés a 4 px do fundo
 const SHEET_W=128, SHEET_H=160, SHEET_BODY=148, SHEET_FOOT=4
+const SIT_W=256, SIT_H=320, SIT_FOOT=8
+// quanto o desenho sentado desce (fração da altura do boneco) para o quadril cair no assento
+const SIT_LIFT={down:0,left:0,right:0,up:.08}
 
 /**
  * Uma área no mapa. Círculo: centro + raio. Quadrado: de uma casa até outra.
@@ -249,7 +252,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
   for(const a of Object.values(state.areas??{}))if(a.sceneId===s.id)drawArea(c,a,a.color,time)
   if(state.areaDraft?.sceneId===s.id)drawArea(c,state.areaDraft,state.areaColor,time,true)
   const bodyScale=s.art?.actorScale??1
-  for(const {token:t,pos,portrait,sheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
+  for(const {token:t,pos,portrait,sheet,sitSheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
     const walkSheet=sheet?.naturalWidth?sheet:null
     const [x,y]=xy(pos)
     const selected=state.menuTokenId===t.id||drag?.id===t.id||same(t.pos,hover)
@@ -311,7 +314,12 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
       const col=pos.moving?Math.floor(turn/(2*Math.PI)*4)%4:1
       const h=SHEET_H*PERSON/SHEET_BODY, w=SHEET_W*h/SHEET_H
       c.scale(sx,sy)
-      if(pos.seated)sitting(c,walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
+      if(pos.seated>=.5&&sitSheet?.naturalWidth){
+        // desenho próprio de sentado (mesma escala da caminhada, quadros com o dobro de resolução)
+        const sr=({down:0,left:1,right:2,up:3})[pos.dir||'down']
+        const sh2=SIT_H*PERSON/(SHEET_BODY*2), sw2=SIT_W*sh2/SIT_H
+        c.drawImage(sitSheet,0,sr*SIT_H,SIT_W,SIT_H,-sw2/2,-sh2+SIT_FOOT*sh2/SIT_H+SIT_LIFT[pos.dir||'down']*PERSON,sw2,sh2)
+      }else if(pos.seated)sitting(c,walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
       else c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
       c.restore()
       if(age<900)sparkles(c,x,y,age,seed,t.hidden)

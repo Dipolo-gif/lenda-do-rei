@@ -15,3 +15,9 @@ export function walkSheetFor(image?: string) {
   const m = image?.match(/characters\/(moira|lucia|personagem-3|personagem-4)\.png$/)
   return m ? `${import.meta.env.BASE_URL}characters/${m[1]}-walk.png` : undefined
 }
+
+/** Folha "sentado" (4 linhas: frente, esquerda, direita, costas; cada quadro 256×320, o dobro da caminhada). */
+export function sitSheetFor(image?: string) {
+  const m = image?.match(/characters\/(moira|lucia|personagem-3|personagem-4)\.png$/)
+  return m ? `${import.meta.env.BASE_URL}characters/${m[1]}-sit.png` : undefined
+}
