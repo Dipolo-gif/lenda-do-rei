@@ -194,14 +194,17 @@ const cheb = (a: GridPos, b: GridPos) => Math.max(Math.abs(a.x - b.x), Math.abs(
 export function doorStatus(scene: Scene, portal: Portal, tokens: Record<string, Token>, doors: Record<string, DoorState>) {
   const state = doors[portal.doorKey ?? portal.id]
   if (state === 'locked') return { blocked: 'trancada' as const }
-  const guard = Object.values(tokens).find((t) => t.guard && t.sceneId === scene.id && cheb(t.pos, portal.at) <= GUARD_DOOR_RANGE)
+  const range = GUARD_DOOR_RANGE * actorScaleOf(scene)
+  const guard = Object.values(tokens).find((t) => t.guard && t.sceneId === scene.id && cheb(t.pos, portal.at) <= range)
   if (guard && state !== 'open') return { blocked: 'vigiada' as const, guard }
   return { blocked: null, guard, open: state === 'open' }
 }
 
 /** Guardas perto de uma posição (para o aviso ao Mestre). */
-export function guardsNear(tokens: Record<string, Token>, sceneId: string, pos: GridPos) {
-  return Object.values(tokens).filter((t) => t.guard && t.sceneId === sceneId && cheb(t.pos, pos) <= GUARD_ALERT_RANGE)
+export function guardsNear(tokens: Record<string, Token>, scene: Scene | undefined, pos: GridPos) {
+  if (!scene) return []
+  const range = GUARD_ALERT_RANGE * actorScaleOf(scene)
+  return Object.values(tokens).filter((t) => t.guard && t.sceneId === scene.id && cheb(t.pos, pos) <= range)
 }
 
 // ─── Áreas ───────────────────────────────────────────────────────────

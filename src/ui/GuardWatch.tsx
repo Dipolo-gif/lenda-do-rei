@@ -9,6 +9,7 @@ import { playerToken, useGame, visibleTo } from '../store/useGame'
 export function GuardWatch() {
   const tokens = useGame((s) => s.tokens)
   const viewer = useGame((s) => s.viewer)
+  const scenes = useGame((s) => s.scenes)
   const near = useRef(new Set<string>())
 
   useEffect(() => {
@@ -17,7 +18,7 @@ export function GuardWatch() {
     const mine = viewer.kind === 'player' ? playerToken(tokens, viewer.playerId) : null
     for (const t of Object.values(tokens)) {
       if (!t.ownerId) continue
-      for (const g of guardsNear(tokens, t.sceneId, t.pos)) {
+      for (const g of guardsNear(tokens, scenes[t.sceneId], t.pos)) {
         const k = `${t.id}|${g.id}`
         now.add(k)
         if (near.current.has(k)) continue
@@ -36,7 +37,7 @@ export function GuardWatch() {
     setTimeout(() => {
       if (useGame.getState().toast === text) useGame.setState({ toast: null })
     }, 3000)
-  }, [tokens, viewer])
+  }, [tokens, viewer, scenes])
 
   return null
 }

@@ -177,6 +177,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       if (scale * bodyScale >= 37 || token.ownerId || token.id === s.menuTokenId || (hover && samePos(token.pos,hover)))
         screen2D.set('token:'+token.id, {x:p.x, y:p.y-(bodyScale*64/48-.375)*scale-12})
     }
+    spreadLabels()
     for (const portal of scene.portals) {
       if (sight && !sight.has(key(portal.at))) continue
       if (portal.local && scale < 13) continue
@@ -198,6 +199,17 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview, reach, sight)
   }
   frame = requestAnimationFrame(draw)
+  /** Nomes de tokens lado a lado não se sobrepõem: os que encostam sobem um degrau. */
+  const spreadLabels = () => {
+    const placed: { x: number; y: number }[] = []
+    const list = [...screen2D].filter(([k]) => k.startsWith('token:')).sort((a, b) => a[1].x - b[1].x || a[1].y - b[1].y)
+    for (const [k, p] of list) {
+      let y = p.y
+      for (let tries = 0; tries < 6 && placed.some((q) => Math.abs(q.x - p.x) < 78 && Math.abs(q.y - y) < 15); tries++) y -= 15
+      placed.push({ x: p.x, y })
+      if (y !== p.y) screen2D.set(k, { x: p.x, y })
+    }
+  }
   /** Visão do jogador (névoa ligada): casas que o personagem dele enxerga agora. */
   let sightCache: { k: string; set?: Set<string> } = { k: '' }
   const sightNow = (s: ReturnType<typeof state>, time: number) => {

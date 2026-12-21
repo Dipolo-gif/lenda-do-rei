@@ -413,7 +413,9 @@ export const useGame = create<GameState>((set, get) => {
 
       const check = checkMove(tokens, scene, tokenId, to, viewer.kind === 'gm' ? undefined : get().doors)
       if (!check.ok) {
-        toast(`Não dá: ${check.reason}`)
+        // sem as portas daria? então é uma porta interna trancada/vigiada no caminho
+        const doorInWay = viewer.kind !== 'gm' && checkMove(tokens, scene, tokenId, to).ok
+        toast(doorInWay ? '🔒 Uma porta trancada (ou vigiada) bloqueia o caminho.' : `Não dá: ${check.reason}`)
         return false
       }
       // porta trancada ou vigiada: jogador não passa (o Mestre passa)

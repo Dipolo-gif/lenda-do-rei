@@ -22,9 +22,10 @@ try {
   let count = 0
   for (const scene of Object.values(SCENES)) {
     for (const portal of scene.portals) {
+      if (portal.local) continue // porta interna (mesmo mapa): não é uma ida e volta
       const target = SCENES[portal.targetScene]
       assert.ok(target,portal.id)
-      const back = target.portals.find(p=>p.targetScene===scene.id)
+      const back = target.portals.find(p=>!p.local && p.targetScene===scene.id)
       assert.ok(back,portal.id+' has no return')
       const pos = freeCellNear(others, target, portal.spawn, hero.id)
       assert.ok(inBounds(pos,target) && !blockedCells(target).has(key(pos)),portal.id)

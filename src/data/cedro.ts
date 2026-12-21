@@ -5,7 +5,7 @@ import type { GridPos, Portal, Scene, Side } from '../types'
 type Point = [number, number]
 type Rect = [number, number, number, number]
 type Crop = [number, number, number, number]
-type Draft = { scene: Scene; open: Set<string>; artW: number; artH: number }
+type Draft = { scene: Scene; open: Set<string>; opaque: Set<string>; artW: number; artH: number }
 const k = (p: GridPos) => p.x + ',' + p.y
 const maps: Draft[] = []
 // A grade é uma malha fina de colisão, não a altura de um personagem.
@@ -23,7 +23,7 @@ function map(id: string, name: string, asset: string, width: number, depth: numb
     base: '#171b18', pieces: [], portals: [],
     art: { url: import.meta.env.BASE_URL + 'cedro/' + asset + '.webp?v=2', crop,
       pixels: [1536, 1024], actorScale: ART_SCALE[asset] ?? 1 } }
-  const d = { scene, open: new Set<string>(), artW, artH }
+  const d = { scene, open: new Set<string>(), opaque: new Set<string>(), artW, artH }
   maps.push(d)
   return d
 }
@@ -35,6 +35,8 @@ function apply(d: Draft, rect: Rect, open: boolean) {
   const a = cell(d, [rect[0], rect[1]]), b = cell(d, [rect[2], rect[3]])
   for (let y = a.y; y <= b.y; y++) for (let x = a.x; x <= b.x; x++) {
     if (open) d.open.add(k({ x, y })); else d.open.delete(k({ x, y }))
+    // na rua, o que é sólido são prédios/estruturas: tapam a visão. Dentro de casa, sólido = móvel: não tapa.
+    if (!open && !d.scene.indoor) d.opaque.add(k({ x, y }))
   }
 }
 const floor = (d: Draft, ...rects: Rect[]) => rects.forEach(r => apply(d, r, true))
@@ -76,7 +78,10 @@ function windowAt(d: Draft, p: Point, side: Side) {
 function wallLine(d: Draft, a: Point, b: Point) {
   const x = cell(d, a), y = cell(d, b)
   for (let j = Math.min(x.y, y.y); j <= Math.max(x.y, y.y); j++)
-    for (let i = Math.min(x.x, y.x); i <= Math.max(x.x, y.x); i++) d.open.delete(k({ x: i, y: j }))
+    for (let i = Math.min(x.x, y.x); i <= Math.max(x.x, y.x); i++) {
+      d.open.delete(k({ x: i, y: j }))
+      d.opaque.add(k({ x: i, y: j })) // parede tapa a visão
+    }
 }
 function barrier(d: Draft, a: Point, b: Point, passage: Point, name: string) {
   const p = cell(d, passage)
@@ -211,7 +216,7 @@ function extra(id: string, name: string, index: number, outside: Draft, entrance
   // Cada planta residencial agora tem um arquivo exclusivo em alta definição.
   // As mesmas coordenadas normalizadas mantêm a grade e as saídas intactas.
   if (index <= 3 && d.scene.art) {
-    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/house-' + index + '-hd.png'
+    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/house-' + index + '-hd.webp'
     d.scene.art.crop = [0, 0, 1, 1]
     d.scene.art.pixels = [1331, 1182]
   }
@@ -230,7 +235,7 @@ function service(id: string, name: string, index: number, outside: Draft, entran
   const d = map(id, name, 'interiors', 44, 44, true, [index % 3 / 3, Math.floor(index / 3) / 2, 1 / 3, 1 / 2], 256, 256)
   // Planta individual remasterizada (mesmas coordenadas da imagem original).
   if (index === 3 && d.scene.art) {
-    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/diner-hd.png'
+    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/diner-hd.webp'
     d.scene.art.crop = [0, 0, 1, 1]
     d.scene.art.pixels = [1254, 1254]
   }
@@ -296,9 +301,16 @@ extra('cedro_armazem_academia', 'Armazém de treinamento', 6, academia, [428, 36
 export const CEDRO_START = nearest(cidade, [295, 435], true)
 // Materializa a grade de colisão e mantém a arte intacta.
 export const CEDRO_SCENES: Scene[] = maps.map(d => {
-  const { scene, open } = d
+  const { scene, open, opaque } = d
   // Encontros de duas paredes nunca podem fechar o vão de uma porta.
-  for (const p of scene.portals) open.add(k(p.at))
+  for (const p of scene.portals) {
+    open.add(k(p.at))
+    opaque.delete(k(p.at))
+  }
+  scene.opaque = [...opaque].map((c) => {
+    const [x, y] = c.split(',').map(Number)
+    return { x, y }
+  })
   scene.blocked = []
   for (let y = 0; y < scene.depth; y++) for (let x = 0; x < scene.width; x++)
     if (!open.has(k({ x, y }))) scene.blocked.push({ x, y })

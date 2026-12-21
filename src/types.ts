@@ -102,6 +102,8 @@ export type Scene = {
     actorScale?: number
   }
   paths?: GridPos[] // casas de trilha (só visual)
+  /** Mapas desenhados (art): casas que TAPAM a visão (paredes e prédios). Sem isso, nada tapa. */
+  opaque?: GridPos[]
   water?: GridPos[] // rio/lago: bloqueia a passagem, exceto onde há ponte
   blocked?: GridPos[] // casas bloqueadas extras (ex.: paredes marcadas pelo Mestre)
   pieces: Piece[]
