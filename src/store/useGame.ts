@@ -25,11 +25,9 @@ type GameState = {
   tokens: Record<string, Token>
   viewer: Viewer
   gmSceneId: string
-  rot: number // passos de 90° da câmera (pode ser negativo; a câmera anima)
   fade: 'idle' | 'out' | 'in'
   toast: string | null
   night: boolean // dia/noite (só o Mestre controla)
-  map2D: boolean // preferência local, independente da campanha
   hiQuality: boolean // sombras suaves + oclusão de ambiente
   arrivals: Record<string, number> // token → hora em que passou por um portal (para comemorar)
   walks: Record<string, GridPos[]> // último caminho de cada token (a animação segue ele)
@@ -49,7 +47,6 @@ type GameState = {
   leave: () => void
   setViewer: (v: Viewer) => void
   setGmScene: (id: string) => void
-  rotate: (dir: 1 | -1) => void
   moveToken: (tokenId: string, to: GridPos) => boolean
   toggleNight: () => void
   toggleQuality: () => void
@@ -125,11 +122,9 @@ export const useGame = create<GameState>((set, get) => {
     tokens: tokensById,
     viewer: { kind: 'player', playerId: 'A' },
     gmSceneId: START_SCENE,
-    rot: 0,
     fade: 'idle',
     toast: null,
     night: false,
-    map2D: true,
     hiQuality: true,
     arrivals: {},
     walks: {},
@@ -176,7 +171,6 @@ export const useGame = create<GameState>((set, get) => {
     },
     setViewer: (viewer) => set({ viewer, menuTokenId: null, ruler: null }),
     setGmScene: (gmSceneId) => set({ gmSceneId, menuTokenId: null, ruler: null }),
-    rotate: (dir) => set((s) => ({ rot: s.rot + dir })),
     toggleNight: () => {
       const night = !get().night
       set({ night })

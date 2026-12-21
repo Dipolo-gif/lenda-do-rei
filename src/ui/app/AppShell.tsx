@@ -10,7 +10,7 @@ import { Login } from './Login'
 
 /**
  * Tudo que vem ANTES da mesa: login → campanhas/personagens → escolher personagem.
- * O mapa 3D fica desfocado ao fundo.
+ * O mapa fica desfocado ao fundo.
  */
 export function AppShell() {
   const profile = useAccount((s) => s.profile)

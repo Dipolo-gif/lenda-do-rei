@@ -1,10 +1,10 @@
 // ─── Modelo de dados do VTT ───────────────────────────────────────────
 // Tudo que é "lógica" vive em coordenadas de GRID (casas inteiras).
-// O 3D só traduz isso para posição no mundo (ver lib/grid.ts).
+// O mapa 2D desenha cada casa com 48 px (ver src/maps2d).
 
 import type { CharacterId, ModelId } from './lib/catalog'
 
-/** Uma casa do grid. x = coluna, y = linha (no 3D vira o eixo Z). */
+/** Uma casa do grid. x = coluna, y = linha. */
 export type GridPos = { x: number; y: number }
 
 /** Lado de uma casa — usado por paredes. */
@@ -83,8 +83,8 @@ export type Token = {
   ownerId: string | null // null = NPC (só o Mestre move)
   name: string
   color: string
-  model: CharacterId // boneco 3D (usado quando não há imagem)
-  image?: string // imagem do standee (PNG/WebP com fundo transparente). Se existir, vence o 3D.
+  model: CharacterId // boneco de pixel art (usado quando não há imagem)
+  image?: string // imagem do personagem (PNG/WebP com fundo transparente). Se existir, vence o boneco.
   sceneId: string // ← ISSO decide quem vê o token
   pos: GridPos
   hp?: { cur: number; max: number } // pontos de vida

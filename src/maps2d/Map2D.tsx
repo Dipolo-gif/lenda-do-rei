@@ -14,7 +14,6 @@ export function Map2D() {
     const image = new Image()
     let dispose: (() => void) | undefined
     image.onload = () => { dispose = mountBoard(canvas, scene, image) }
-    image.onerror = () => useGame.setState({ map2D: false })
     image.src = atlas
     return () => {
       image.onload = image.onerror = null

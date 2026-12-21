@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'react'
-import * as THREE from 'three'
 import { useShallow } from 'zustand/react/shallow'
-import { anchors, screen2D, view } from '../lib/labels'
+import { screen2D } from '../lib/labels'
 import { canControl } from '../lib/rules'
 import { useGame, useViewSceneId, visibleTo } from '../store/useGame'
-import { gridDistance } from '../components/GroundTools'
+import { gridDistance } from '../lib/grid'
 import { conditionMeta, HpBar, shortName } from './common'
 import { EyeOff } from 'lucide-react'
 
@@ -23,30 +22,12 @@ export function LabelsLayer() {
   // As duas vistas compartilham os mesmos rótulos, condições e barras de vida.
   useEffect(() => {
     let raf = 0
-    const v = new THREE.Vector3()
     const tick = () => {
-      const { camera, canvas } = view
-      if (useGame.getState().map2D) {
-        els.current.forEach((el, id) => {
-          const p = screen2D.get(id)
-          el.style.visibility = p ? 'visible' : 'hidden'
-          if (p) el.style.transform = 'translate(-50%, -50%) translate(' + p.x + 'px,' + p.y + 'px)'
-        })
-      } else if (camera && canvas) {
-        const r = canvas.getBoundingClientRect()
-        els.current.forEach((el, id) => {
-          const obj = anchors.get(id)
-          if (!obj) {
-            el.style.visibility = 'hidden'
-            return
-          }
-          obj.getWorldPosition(v).project(camera)
-          const x = ((v.x + 1) / 2) * r.width
-          const y = ((1 - v.y) / 2) * r.height
-          el.style.visibility = 'visible'
-          el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`
-        })
-      }
+      els.current.forEach((el, id) => {
+        const p = screen2D.get(id)
+        el.style.visibility = p ? 'visible' : 'hidden'
+        if (p) el.style.transform = 'translate(-50%, -50%) translate(' + p.x + 'px,' + p.y + 'px)'
+      })
       raf = requestAnimationFrame(tick)
     }
     tick()

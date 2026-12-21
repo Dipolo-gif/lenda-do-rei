@@ -1,20 +1,5 @@
 import type { GridPos, Piece, Scene, Side } from '../types'
 
-/** Tamanho de uma casa no mundo 3D. */
-export const TILE = 1
-
-/** Centro da casa no mundo (o tabuleiro fica centrado na origem). */
-export function gridToWorld(p: GridPos, scene: Scene): [number, number, number] {
-  return [(p.x + 0.5 - scene.width / 2) * TILE, 0, (p.y + 0.5 - scene.depth / 2) * TILE]
-}
-
-export function worldToGrid(wx: number, wz: number, scene: Scene): GridPos {
-  return {
-    x: Math.floor(wx / TILE + scene.width / 2),
-    y: Math.floor(wz / TILE + scene.depth / 2),
-  }
-}
-
 export const samePos = (a: GridPos, b: GridPos) => a.x === b.x && a.y === b.y
 export const key = (p: GridPos) => `${p.x},${p.y}`
 
@@ -105,4 +90,9 @@ export function line(a: GridPos, b: GridPos): GridPos[] {
   for (let i = 0; i <= n; i++)
     out.push({ x: Math.round(a.x + ((b.x - a.x) * i) / (n || 1)), y: Math.round(a.y + ((b.y - a.y) * i) / (n || 1)) })
   return out
+}
+
+/** Distância em casas (diagonal conta 1, como no D&D 5e). */
+export function gridDistance(a: { x: number; y: number }, b: { x: number; y: number }) {
+  return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
 }

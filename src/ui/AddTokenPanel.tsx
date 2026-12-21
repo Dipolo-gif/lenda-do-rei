@@ -7,7 +7,7 @@ import { COLORS, useAccount } from '../store/useAccount'
 import { type NewToken, useGame } from '../store/useGame'
 import { Sheet } from './common'
 
-/** Bonecos 3D (no 2D viram os bonecos de pixel art). */
+/** Bonecos de pixel art prontos (para NPCs rápidos). */
 const BONECOS: { id: CharacterId; label: string }[] = [
   { id: 'knight', label: 'Guerreiro' },
   { id: 'mage', label: 'Mago' },

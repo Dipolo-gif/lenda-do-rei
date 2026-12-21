@@ -1,7 +1,6 @@
-import { PERSON_HEIGHT } from './scale'
-// ─── Catálogo de modelos 3D ──────────────────────────────────────────
-// Modelos da KayKit (Kay Lousberg, licença CC0) em public/models.
-// Gerados por tools/prep-models.mjs (converte para .glb e poda animações).
+// ─── Catálogo de peças do mapa ───────────────────────────────────────
+// Nomes das peças que os mapas podem usar (o mapa 2D desenha cada uma
+// a partir da folha src/maps2d/valdoria.webp).
 
 export const MODELS = [
   // cidade
@@ -26,25 +25,6 @@ export const MODELS = [
 
 export const CHARACTERS = ['knight', 'mage', 'rogue', 'barbarian', 'rogue_hooded', 'elfa'] as const
 
-/**
- * Altura de cada personagem no arquivo original (para todos ficarem do tamanho certo).
- * Os KayKit são "chibi" (~2,3); a Elfa é um modelo enviado pelo usuário, em proporção real.
- */
-export const CHARACTER_NATIVE_HEIGHT: Record<CharacterId, number> = {
-  knight: 2.3, mage: 2.3, rogue: 2.3, barbarian: 2.3, rogue_hooded: 2.3,
-  elfa: 1.71,
-}
-
-/** Personagens de proporção real ficam um pouco mais altos que os chibis. */
-export const CHARACTER_HEIGHT_BONUS: Partial<Record<CharacterId, number>> = {} // todos com 2 m
-
 export type ModelId = (typeof MODELS)[number]
+/** Bonecos de pixel art (NPCs e personagens sem imagem própria). */
 export type CharacterId = (typeof CHARACTERS)[number]
-
-/** URL relativa: funciona em qualquer pasta onde o site for publicado. */
-// VITE_MODEL_EXT=json → usa a versão glTF-JSON (para hospedagens que não servem .glb)
-const EXT = import.meta.env.VITE_MODEL_EXT ?? 'glb'
-export const modelUrl = (id: ModelId | CharacterId) => `${import.meta.env.BASE_URL}models/${id}.${EXT}`
-
-/** Altura (em casas) de um personagem no tabuleiro. */
-export const CHARACTER_HEIGHT = PERSON_HEIGHT

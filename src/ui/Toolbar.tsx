@@ -5,8 +5,6 @@ import {
   Map as MapIcon,
   Moon,
   MousePointer2,
-  RotateCcw,
-  RotateCw,
   Ruler,
   Sparkles,
   Sun,
@@ -20,13 +18,11 @@ import { Portrait, Sheet, useIsMobile } from './common'
 
 /**
  * Barra de ferramentas (estilo Owlbear): vertical à esquerda no computador,
- * horizontal embaixo no celular. Atalhos: V mover, R régua, P pingar, Q/E girar, WASD andar (2D).
+ * horizontal embaixo no celular. Atalhos: V mover, R régua, P pingar, WASD andar.
  */
 export function Toolbar() {
   const tool = useGame((s) => s.tool)
   const setTool = useGame((s) => s.setTool)
-  const map2D = useGame((s) => s.map2D)
-  const rotate = useGame((s) => s.rotate)
   const viewer = useGame((s) => s.viewer)
   const night = useGame((s) => s.night)
   const toggleNight = useGame((s) => s.toggleNight)
@@ -41,8 +37,6 @@ export function Toolbar() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea')) return
       const k = e.key.toLowerCase()
-      if (!map2D && k === 'q') rotate(-1)
-      if (!map2D && k === 'e') rotate(1)
       const map: Record<string, Tool> = { v: 'move', r: 'ruler', p: 'ping' }
       if (map[k]) setTool(map[k])
       if (k === 'escape') {
@@ -52,7 +46,7 @@ export function Toolbar() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [rotate, setTool, map2D])
+  }, [setTool])
 
   const T = ({ id, icon, tip }: { id: Tool; icon: React.ReactNode; tip: string }) => (
     <button className="icon-btn tip" data-on={tool === id} data-tip={tip} aria-label={tip} onClick={() => setTool(id)}>
@@ -76,12 +70,6 @@ export function Toolbar() {
         <T id="move" icon={<MousePointer2 size={20} />} tip="Mover (V)" />
         <T id="ruler" icon={<Ruler size={20} />} tip="Régua (R)" />
         <T id="ping" icon={<Crosshair size={20} />} tip="Pingar no mapa (P)" />
-        <Sep />
-        <B icon={<strong className="text-xs">{map2D ? '3D' : '2D'}</strong>}
-          tip={map2D ? 'Ver em 3D' : 'Ver em 2D'}
-          onClick={() => useGame.setState({ map2D: !map2D, menuTokenId: null, ruler: null })} />
-        {!map2D && !mobile && <B icon={<RotateCcw size={19} />} tip="Girar (Q)" onClick={() => rotate(-1)} />}
-        {!map2D && <B icon={<RotateCw size={19} />} tip="Girar (E)" onClick={() => rotate(1)} />}
         {gm && (
           <>
             <Sep />
@@ -205,8 +193,6 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
     ['Clicar num token', 'abre o menu (vida, condições…)'],
     ['Arrastar no vazio', 'move o mapa'],
     ['Roda do mouse / pinça', 'zoom'],
-    ['2D / 3D', 'alternar a vista sem sair da cena'],
-    ['Q / E', 'girar a câmera 90° no modo 3D'],
     ['Portal', 'solte o token sobre o anel dourado'],
     ['V / R / P', 'mover / régua / pingar'],
     ['/r 1d20+5 no chat', 'rola dados'],

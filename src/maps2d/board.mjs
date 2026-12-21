@@ -1,6 +1,6 @@
 import {TILE as T,paintScene,sprite,ellipse} from './scenery.mjs'
 
-// Escala (igual a src/lib/scale.ts): 1 casa = 48 px = 1,5 m → pessoa de 2 m = 64 px.
+// Escala do jogo: 1 casa = 48 px = 1,5 m (a conta da régua) → pessoa de 2 m = 64 px.
 const PERSON=64, PERSON_W=54
 const NPC_BOX=Math.round(PERSON*128/124) // os bonecos da folha ocupam 124 dos 128 px
 // folhas de caminhada das personagens: quadros 128×160, corpo com 148 px, pés a 4 px do fundo

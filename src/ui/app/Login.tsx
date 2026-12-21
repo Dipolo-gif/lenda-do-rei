@@ -28,7 +28,7 @@ export function Login() {
     <div className="flex min-h-full items-center justify-center p-4">
       <div className="anim-rise w-full max-w-sm">
         <div className="text-center">
-          <div className="title text-[12px] font-semibold tracking-[.35em] text-gold/80 uppercase">Mesa virtual 3D</div>
+          <div className="title text-[12px] font-semibold tracking-[.35em] text-gold/80 uppercase">Mesa virtual</div>
           <h1 className="title mt-1 text-5xl font-bold text-gold-soft drop-shadow-[0_2px_12px_rgb(217_180_90/.35)]">Cuthullus</h1>
           <p className="mt-2 text-sm text-white/60">Suas campanhas, seus personagens, um mundo que muda para cada jogador.</p>
         </div>

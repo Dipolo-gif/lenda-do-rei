@@ -14,7 +14,7 @@ export function Home({ onPlay }: { onPlay: (c: Campaign) => void }) {
       {/* cabeçalho */}
       <header className="flex items-center gap-3">
         <span className="title text-2xl font-bold text-gold-soft">Cuthullus</span>
-        <span className="hidden text-xs text-white/40 sm:inline">mesa virtual 3D</span>
+        <span className="hidden text-xs text-white/40 sm:inline">mesa virtual</span>
         <div className="flex-1" />
         <ProfileMenu />
       </header>
