@@ -61,6 +61,13 @@ export type Combat = {
   used: number // metros que quem está jogando já andou neste turno
 }
 
+/** Áreas desenhadas no mapa (efeitos, zonas, magias). Coordenadas em casas. */
+export type AreaShape = 'circle' | 'rect' | 'cone' | 'line'
+export type Area = { id: string; sceneId: string; shape: AreaShape; from: GridPos; to: GridPos; color: string; by: string }
+
+/** Estado de uma porta definido pelo Mestre: trancada, ou liberada (mesmo com guarda perto). */
+export type DoorState = 'locked' | 'open'
+
 export type Portal = {
   id: string
   at: GridPos
@@ -104,6 +111,7 @@ export type Token = {
   conditions?: ConditionId[] // envenenado, caído…
   hidden?: boolean // escondido dos jogadores (só o Mestre vê)
   speed?: number // deslocamento por turno no combate, em metros (padrão 9 m)
+  guard?: boolean // vigia: bloqueia portas a até 2 casas e avisa o Mestre quando alguém chega perto
 }
 
 export type ConditionId = 'envenenado' | 'atordoado' | 'caido' | 'invisivel' | 'abencoado' | 'inconsciente' | 'amedrontado' | 'agarrado'
@@ -114,10 +122,15 @@ export type ChatMessage = {
   time: number
   who: string // nome de quem mandou
   color: string
-  kind: 'chat' | 'roll' | 'system'
+  kind: 'chat' | 'roll' | 'system' | 'whisper'
   text: string
   roll?: DiceResult
   secret?: boolean // rolagem secreta do Mestre
+  // mensagem secreta (whisper): só quem mandou, quem recebe e o Mestre veem
+  from?: string // id de quem mandou
+  to?: string // id de quem recebe ('gm' = o Mestre)
+  toName?: string
+  image?: string // imagem/carta anexada (opcional)
 }
 
 export type DiceResult = {

@@ -1,11 +1,14 @@
 import {
   CircleHelp,
   Crosshair,
+  Eye,
+  EyeOff,
   Gauge,
   Map as MapIcon,
   Moon,
   MousePointer2,
   Ruler,
+  Shapes,
   Sparkles,
   Sun,
   Swords,
@@ -15,6 +18,7 @@ import {
 import { useEffect } from 'react'
 import { useGame, type Tool } from '../store/useGame'
 import { AddTokenPanel } from './AddTokenPanel'
+import { AreaPanel } from './AreaPanel'
 import { Portrait, Sheet, useIsMobile } from './common'
 
 /**
@@ -31,6 +35,8 @@ export function Toolbar() {
   const toggleQuality = useGame((s) => s.toggleQuality)
   const panel = useGame((s) => s.panel)
   const combat = useGame((s) => s.combat)
+  const fog = useGame((s) => s.fog)
+  const toggleFog = useGame((s) => s.toggleFog)
   const startCombat = useGame((s) => s.startCombat)
   const endCombat = useGame((s) => s.endCombat)
   const setPanel = useGame((s) => s.setPanel)
@@ -74,6 +80,7 @@ export function Toolbar() {
         <T id="move" icon={<MousePointer2 size={20} />} tip="Mover (V)" />
         <T id="ruler" icon={<Ruler size={20} />} tip="Régua (R)" />
         <T id="ping" icon={<Crosshair size={20} />} tip="Pingar no mapa (P)" />
+        <T id="area" icon={<Shapes size={20} />} tip="Áreas (círculo, quadrado, cone, linha)" />
         {gm && (
           <>
             <Sep />
@@ -86,6 +93,12 @@ export function Toolbar() {
             />
             <B on={panel === 'scenes'} icon={<MapIcon size={20} />} tip="Cenas" onClick={() => setPanel('scenes')} />
             <B on={night} icon={night ? <Moon size={19} /> : <Sun size={19} />} tip={night ? 'Virar dia' : 'Virar noite'} onClick={toggleNight} />
+            <B
+              on={fog}
+              icon={fog ? <EyeOff size={19} /> : <Eye size={19} />}
+              tip={fog ? 'Visão dos jogadores: limitada (clique para mostrar tudo)' : 'Visão dos jogadores: tudo (clique para limitar)'}
+              onClick={toggleFog}
+            />
           </>
         )}
         {!mobile && (
@@ -102,6 +115,7 @@ export function Toolbar() {
       </div>
       {panel === 'scenes' && gm && <ScenesPanel mobile={mobile} />}
       {panel === 'add' && gm && <AddTokenPanel mobile={mobile} />}
+      <AreaPanel />
       {panel === 'help' && <HelpPanel mobile={mobile} />}
       <ToolHint />
     </>
@@ -122,7 +136,8 @@ function ToolHint() {
       </div>
     )
   if (tool === 'move') return null
-  const text = tool === 'ruler' ? 'Régua: arraste no mapa para medir' : 'Pingar: clique no mapa para chamar atenção'
+  const text =
+    tool === 'ruler' ? 'Régua: arraste no mapa para medir' : tool === 'area' ? 'Áreas: arraste no mapa para desenhar' : 'Pingar: clique no mapa para chamar atenção'
   return (
     <div className="panel anim-rise pointer-events-none absolute top-[92px] left-1/2 -translate-x-1/2 px-3 py-1.5 text-xs text-gold-soft lg:top-[70px]">
       {text} · <span className="text-white/50">Esc para sair</span>
@@ -202,11 +217,14 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
     ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
     ['Combate (espadas)', 'Mestre declara: turnos por iniciativa, cada um anda até 9 m na sua vez'],
     ['Janela / porta', 'dentro de casa, chegue perto para espiar o lado de fora'],
+    ['Visão (olho)', 'Mestre liga/desliga: cada jogador só vê o que o personagem enxerga'],
+    ['Portas', 'Mestre tranca/abre no nome da porta; vigias bloqueiam portas perto deles'],
     ['Clicar num token', 'abre o menu (vida, condições…)'],
     ['Arrastar no vazio', 'move o mapa'],
     ['Roda do mouse / pinça', 'zoom'],
     ['Portal', 'solte o token sobre o anel dourado'],
     ['V / R / P', 'mover / régua / pingar'],
+    ['Áreas (formas)', 'círculo, quadrado, cone ou linha: arraste no mapa; todos veem'],
     ['/r 1d20+5 no chat', 'rola dados'],
     ['Esc', 'fecha menus'],
   ]

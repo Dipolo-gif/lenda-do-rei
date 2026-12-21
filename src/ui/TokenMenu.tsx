@@ -1,5 +1,5 @@
 import { CharacterPicker } from './CharacterPicker'
-import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, Trash2, X } from 'lucide-react'
+import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, Shield, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { shrinkImage } from '../lib/images'
 import { screen2D } from '../lib/labels'
@@ -194,6 +194,15 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
         {gm && (
           <button className="btn text-xs" onClick={() => update(token.id, { hidden: !token.hidden })}>
             {token.hidden ? <Eye size={15} /> : <EyeOff size={15} />} {token.hidden ? 'Mostrar' : 'Esconder'}
+          </button>
+        )}
+        {gm && !token.ownerId && (
+          <button
+            className={`btn text-xs ${token.guard ? 'ring-1 ring-gold/60 text-gold-soft' : ''}`}
+            onClick={() => update(token.id, { guard: !token.guard })}
+            title="Vigia: bloqueia portas a até 2 casas e avisa você quando alguém chega perto"
+          >
+            <Shield size={15} /> {token.guard ? 'Vigiando' : 'Vigia'}
           </button>
         )}
         {gm && <RemoveButton id={token.id} />}

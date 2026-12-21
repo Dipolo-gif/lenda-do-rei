@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
-import { WALK_SPEED, canControl, checkMove, combatStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
-import type { ChatMessage, Combat, DiceResult, GridPos, Scene, Token, Viewer } from '../types'
+import { WALK_SPEED, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
+import type { Area, AreaShape, ChatMessage, Combat, DiceResult, DoorState, GridPos, Scene, Token, Viewer } from '../types'
 
 // ─── Estado do cliente ───────────────────────────────────────────────
 // Hoje tudo é local. Na etapa 3, as ações (mover, rolar, falar…) viram
@@ -11,7 +11,7 @@ import type { ChatMessage, Combat, DiceResult, GridPos, Scene, Token, Viewer } f
 
 const FADE_MS = 320
 
-export type Tool = 'move' | 'ruler' | 'ping'
+export type Tool = 'move' | 'ruler' | 'ping' | 'area'
 /** O que o Mestre escolheu para colocar no mapa. */
 export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string }
 export type Ping = { id: number; sceneId: string; x: number; z: number; color: string; t: number }
@@ -29,6 +29,14 @@ type GameState = {
   toast: string | null
   night: boolean // dia/noite (só o Mestre controla)
   combat: Combat | null // combate por turnos (o Mestre declara)
+  doors: Record<string, DoorState> // portas trancadas / liberadas pelo Mestre (id do portal → estado)
+  fog: boolean // visão e escuridão: jogadores só veem o que o personagem enxerga
+  areas: Record<string, Area> // áreas desenhadas no mapa
+  areaShape: AreaShape
+  areaColor: string
+  areaDraft: Omit<Area, 'id' | 'color' | 'by'> | null // área sendo desenhada agora
+  me: string // id da conta de quem está jogando (para mensagens secretas)
+  secretPopup: ChatMessage | null // mensagem secreta que acabou de chegar
   hiQuality: boolean // sombras suaves + oclusão de ambiente
   arrivals: Record<string, number> // token → hora em que passou por um portal (para comemorar)
   walks: Record<string, GridPos[]> // último caminho de cada token (a animação segue ele)
@@ -71,6 +79,14 @@ type GameState = {
   nextTurn: () => void
   /** Mestre: encerra o combate (movimento volta a ser livre) */
   endCombat: () => void
+  /** Mestre: tranca, libera (mesmo com guarda) ou volta ao normal uma porta */
+  setDoor: (portalId: string, state: DoorState | null) => void
+  /** Mestre: liga/desliga a visão limitada dos jogadores */
+  toggleFog: () => void
+  addArea: (a: Omit<Area, 'id' | 'by' | 'color'>) => void
+  /** mensagem secreta: Mestre → jogador, ou jogador → Mestre ('gm') */
+  whisper: (text: string, to: { id: string; name: string }, image?: string) => void
+  removeArea: (id: string) => void
   sendToScene: (tokenId: string, sceneId: string) => void
   focusOn: (tokenId: string) => void
   say: (text: string) => void
@@ -138,6 +154,14 @@ export const useGame = create<GameState>((set, get) => {
     toast: null,
     night: false,
     combat: null,
+    doors: {},
+    fog: true,
+    areas: {},
+    areaShape: 'circle',
+    areaColor: '#e0533d',
+    areaDraft: null,
+    me: '',
+    secretPopup: null,
     hiQuality: true,
     arrivals: {},
     walks: {},
@@ -155,7 +179,7 @@ export const useGame = create<GameState>((set, get) => {
     focus: null,
 
     enter: ({ campaign, role, user, character }) => {
-      set({ campaign, tableCode: campaign.code, menuTokenId: null, panel: 'none', tool: 'move', ruler: null })
+      set({ campaign, tableCode: campaign.code, menuTokenId: null, panel: 'none', tool: 'move', ruler: null, me: user.id })
       if (role === 'gm' || !character) {
         set({ viewer: { kind: 'gm' }, started: true })
         return
@@ -180,7 +204,7 @@ export const useGame = create<GameState>((set, get) => {
     },
     leave: () => {
       setSync(null) // desliga a mesa online (se houver)
-      set({ started: false, menuTokenId: null, panel: 'none', combat: null, placing: null })
+      set({ started: false, menuTokenId: null, panel: 'none', combat: null, placing: null, doors: {}, areas: {}, areaDraft: null })
     },
     setViewer: (viewer) => set({ viewer, menuTokenId: null, ruler: null }),
     setGmScene: (gmSceneId) => set({ gmSceneId, menuTokenId: null, ruler: null }),
@@ -191,7 +215,7 @@ export const useGame = create<GameState>((set, get) => {
       post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: night ? 'A noite caiu sobre Cuthullus.' : 'O sol nasceu em Cuthullus.' })
     },
     toggleQuality: () => set((s) => ({ hiQuality: !s.hiQuality })),
-    setTool: (tool) => set({ tool, ruler: null }),
+    setTool: (tool) => set({ tool, ruler: null, areaDraft: null }),
     setRuler: (ruler) => set({ ruler }),
     ping: (sceneId, x, z) => {
       const me = whoAmI(get())
@@ -283,6 +307,42 @@ export const useGame = create<GameState>((set, get) => {
       const t = get().tokens[order[turn]]
       if (t && !t.hidden) post({ who: 'Mesa', color: '#e0533d', kind: 'system', text: `Rodada ${round}: vez de ${t.name}` })
     },
+    whisper: (text, to, image) => {
+      const me = whoAmI(get())
+      const msg: ChatMessage = {
+        id: newId(), time: Date.now(), who: me.name, color: me.color, kind: 'whisper', text,
+        from: get().me, to: to.id, toName: to.name, ...(image ? { image } : {}),
+      }
+      set((s) => ({ messages: [...s.messages.slice(-199), msg] }))
+      getSync()?.whisper(msg)
+    },
+    addArea: (a) => {
+      const v = get().viewer
+      const by = v.kind === 'gm' ? 'gm' : v.playerId
+      const area: Area = { ...a, id: `ar_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, color: get().areaColor, by }
+      set((s) => ({ areas: { ...s.areas, [area.id]: area } }))
+      getSync()?.area(area)
+    },
+    removeArea: (id) => {
+      set((s) => {
+        const areas = { ...s.areas }
+        delete areas[id]
+        return { areas }
+      })
+      getSync()?.removeArea(id)
+    },
+    toggleFog: () => {
+      const fog = !get().fog
+      set({ fog })
+      getSync()?.campaign({ fog })
+    },
+    setDoor: (portalId, state) => {
+      const doors = { ...get().doors }
+      if (state) doors[portalId] = state
+      else delete doors[portalId]
+      set({ doors })
+      getSync()?.campaign({ doors })
+    },
     endCombat: () => {
       if (!get().combat) return
       setCombat(null)
@@ -353,6 +413,18 @@ export const useGame = create<GameState>((set, get) => {
       if (!check.ok) {
         toast(`Não dá: ${check.reason}`)
         return false
+      }
+      // porta trancada ou vigiada: jogador não passa (o Mestre passa)
+      if (check.portal && viewer.kind !== 'gm') {
+        const door = doorStatus(scene, check.portal, tokens, get().doors)
+        if (door.blocked === 'trancada') {
+          toast('🔒 A porta está trancada.')
+          return false
+        }
+        if (door.blocked === 'vigiada') {
+          toast(`🛡️ ${door.guard!.name} bloqueia a passagem.`)
+          return false
+        }
       }
       // combate: só anda na sua vez, e só até o deslocamento (9 m)
       const combat = get().combat

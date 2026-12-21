@@ -67,7 +67,7 @@ async function openTable(
   try {
     if (ONLINE) {
       window.dispatchEvent(new CustomEvent('vtt-aviso', { detail: 'Conectando à mesa…' }))
-      await connectGame(c.id)
+      await connectGame(c.id, ch ? 'player' : 'gm')
     }
     touch(c.id)
     enter({

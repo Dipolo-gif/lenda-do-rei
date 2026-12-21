@@ -10,9 +10,11 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  where,
+  type QuerySnapshot,
 } from 'firebase/firestore'
 import { useGame } from '../store/useGame'
-import type { ChatMessage, Combat, GridPos, Token } from '../types'
+import type { Area, ChatMessage, Combat, DoorState, GridPos, Token } from '../types'
 import { auth, db } from './firebase'
 import { setSync } from './syncRef'
 
@@ -29,14 +31,16 @@ type TokenDoc = Token & { walk?: GridPos[]; walkId?: string; arrivedAt?: number 
 const rid = () => Math.random().toString(36).slice(2, 10)
 
 /** Conecta numa campanha. Resolve quando os tokens já chegaram (para poder entrar na mesa). */
-export function connectGame(campaignId: string): Promise<void> {
+export function connectGame(campaignId: string, role: 'gm' | 'player' = 'player'): Promise<void> {
   const seenWalk = new Map<string, string>()
   const seenArrive = new Map<string, number>()
   const tokensCol = collection(db!, 'campaigns', campaignId, 'tokens')
   const eventsCol = collection(db!, 'campaigns', campaignId, 'events')
+  const areasCol = collection(db!, 'campaigns', campaignId, 'areas')
+  const whispersCol = collection(db!, 'campaigns', campaignId, 'whispers')
   const me = auth!.currentUser!.uid
 
-  useGame.setState({ tokens: {}, walks: {}, arrivals: {}, messages: [], pings: [] })
+  useGame.setState({ tokens: {}, walks: {}, arrivals: {}, messages: [], pings: [], areas: {}, combat: null, doors: {} })
 
   return new Promise((resolve, reject) => {
     let firstTokens = true
@@ -100,11 +104,43 @@ export function connectGame(campaignId: string): Promise<void> {
       firstEvents = false
     })
 
+    const stopAreas = onSnapshot(areasCol, (snap) => {
+      const areas = { ...useGame.getState().areas }
+      for (const ch of snap.docChanges()) {
+        if (ch.type === 'removed') delete areas[ch.doc.id]
+        else areas[ch.doc.id] = { ...(ch.doc.data() as Area), id: ch.doc.id }
+      }
+      useGame.setState({ areas })
+    })
+
+    // mensagens secretas: o Mestre lê todas; o jogador, só as que mandou ou recebeu (as regras do banco garantem)
+    let firstWhispers = true
+    const onWhispers = (snap: QuerySnapshot) => {
+      const add: ChatMessage[] = []
+      const known = new Set(useGame.getState().messages.map((m) => m.id))
+      for (const ch of snap.docChanges()) {
+        if (ch.type !== 'added' || known.has(ch.doc.id)) continue
+        const m = { ...(ch.doc.data() as ChatMessage), id: ch.doc.id }
+        add.push(m)
+        if (!firstWhispers && m.from !== me) useGame.setState({ secretPopup: m })
+      }
+      if (add.length) useGame.setState((s) => ({ messages: [...s.messages, ...add].sort((a, b) => a.time - b.time).slice(-200) }))
+      firstWhispers = false
+    }
+    const stopWhispers =
+      role === 'gm'
+        ? [onSnapshot(query(whispersCol, orderBy('at'), limitToLast(60)), onWhispers)]
+        : [onSnapshot(query(whispersCol, where('to', '==', me)), onWhispers), onSnapshot(query(whispersCol, where('from', '==', me)), onWhispers)]
+
     const stopCampaign = onSnapshot(doc(db!, 'campaigns', campaignId), (snap) => {
       const night = !!snap.data()?.night
       if (useGame.getState().night !== night) useGame.setState({ night })
       const combat = (snap.data()?.combat ?? null) as Combat | null
       if (JSON.stringify(useGame.getState().combat) !== JSON.stringify(combat)) useGame.setState({ combat })
+      const doors = (snap.data()?.doors ?? {}) as Record<string, DoorState>
+      if (JSON.stringify(useGame.getState().doors) !== JSON.stringify(doors)) useGame.setState({ doors })
+      const fog = snap.data()?.fog !== false
+      if (useGame.getState().fog !== fog) useGame.setState({ fog })
     })
 
     setSync({
@@ -128,11 +164,20 @@ export function connectGame(campaignId: string): Promise<void> {
         // merge: cria o token se não existir e, se existir, muda só esses campos
         setDoc(doc(tokensCol, id), data, { merge: true }).catch((e) => console.warn('[online] falha ao salvar token', e))
       },
+      area: (a) => {
+        setDoc(doc(areasCol, a.id), a).catch((e) => console.warn('[online] área', e))
+      },
+      removeArea: (id) => {
+        deleteDoc(doc(areasCol, id)).catch((e) => console.warn('[online] área', e))
+      },
       remove: (id) => {
         deleteDoc(doc(tokensCol, id)).catch((e) => console.warn('[online] falha ao remover token', e))
       },
       campaign: (patch) => {
         updateDoc(doc(db!, 'campaigns', campaignId), patch).catch((e) => console.warn('[online]', e))
+      },
+      whisper: (m) => {
+        setDoc(doc(whispersCol, m.id), { ...m, from: me, at: serverTimestamp() }).catch((e) => console.warn('[online] mensagem secreta', e))
       },
       message: (m) => {
         setDoc(doc(eventsCol, m.id), { ...m, by: me, at: serverTimestamp() }).catch((e) => console.warn('[online]', e))
@@ -142,6 +187,8 @@ export function connectGame(campaignId: string): Promise<void> {
       },
       stop: () => {
         stopTokens()
+        stopAreas()
+        stopWhispers.forEach((f) => f())
         stopEvents()
         stopCampaign()
       },

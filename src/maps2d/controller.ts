@@ -1,12 +1,13 @@
 import { walkSheetFor } from '../data/characters'
-import { samePos } from '../lib/grid'
+import { key, samePos } from '../lib/grid'
+import { visibleCells } from '../lib/vision'
 import { screen2D } from '../lib/labels'
-import { canControl, checkMove, combatStatus, METERS_PER_CELL, pathMeters, reachableCells, WALK_SPEED, type MoveCheck } from '../lib/rules'
+import { canControl, checkMove, combatStatus, doorStatus, METERS_PER_CELL, pathMeters, reachableCells, WALK_SPEED, type MoveCheck } from '../lib/rules'
 import { playerToken, useGame, visibleTo } from '../store/useGame'
 import type { GridPos, Scene } from '../types'
 import { ambient, drawWorld, positionOnPath, prepare, T, type Actor, type Position, type Preview } from './board.mjs'
 
-type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos }
+type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos; area?: GridPos }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
 const state = useGame.getState
@@ -106,9 +107,12 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (time-last < (s.hiQuality ? 16 : 32)) return
     last = time
     if (!peek && chat !== (s.chatOpen && canvas.clientWidth >= 700)) resize()
+    const sight = peek ? undefined : sightNow(s, time)
     actors = []
     for (const token of Object.values(s.tokens)) {
       if (token.sceneId !== scene.id || !visibleTo(s.viewer,token)) continue
+      // névoa: só aparece quem o seu personagem enxerga
+      if (sight && token.ownerId !== (s.viewer.kind === 'player' ? s.viewer.playerId : '') && !sight.has(key(token.pos))) continue
       const walk = walks.get(token.id)
       let pos: Position = walk ? positionOnPath(walk.path, time-walk.start, WALK_SPEED) : token.pos
       if (walk && !pos.moving) walks.delete(token.id)
@@ -162,9 +166,14 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         screen2D.set('token:'+token.id, {x:p.x, y:p.y-.98*scale-10})
     }
     for (const portal of scene.portals) {
+      if (sight && !sight.has(key(portal.at))) continue
       const p = screen(portal.at)
       screen2D.set('portal:'+portal.id, {x:clamp(p.x, 64, width-64), y:p.y+.39*scale+8})
       if (p.x < 0 || p.x > width) screen2D.delete('portal:'+portal.id)
+    }
+    if (s.areaDraft?.sceneId === scene.id) {
+      const p = screen(s.areaDraft.to)
+      screen2D.set('area:draft', { x: p.x, y: p.y - 26 })
     }
     if (s.ruler?.sceneId === scene.id) {
       const p = screen(s.ruler.to)
@@ -173,9 +182,23 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     ctx.resetTransform()
     ctx.clearRect(0,0,canvas.width,canvas.height)
     ctx.setTransform(ratio*scale/T,0,0,ratio*scale/T,left*ratio,top*ratio)
-    drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview, reach)
+    drawWorld(ctx, scene, cache, image, s, actors, time, hover, preview, reach, sight)
   }
   frame = requestAnimationFrame(draw)
+  /** Visão do jogador (névoa ligada): casas que o personagem dele enxerga agora. */
+  let sightCache: { k: string; set?: Set<string> } = { k: '' }
+  const sightNow = (s: ReturnType<typeof state>, time: number) => {
+    if (!s.fog || s.viewer.kind !== 'player') return undefined
+    const me = playerToken(s.tokens, s.viewer.playerId)
+    if (!me || me.sceneId !== scene.id) return undefined
+    // enquanto anda, a visão acompanha a casa onde o boneco está agora
+    const w = walks.get(me.id)
+    const at = w ? positionOnPath(w.path, time - w.start, WALK_SPEED) : me.pos
+    const cell = { x: Math.round(at.x), y: Math.round(at.y) }
+    const k = `${cell.x},${cell.y}|${s.night}`
+    if (sightCache.k !== k) sightCache = { k, set: visibleCells(scene, cell, s.night) }
+    return sightCache.set
+  }
   /** Combate: casas que o personagem da vez ainda alcança (só para quem pode movê-lo). */
   let reachCache: { tokens: unknown; combat: unknown; set?: Set<string> } = { tokens: null, combat: null }
   const reachNow = (s: ReturnType<typeof state>) => {
@@ -192,6 +215,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   /** Regras do combate em cima do caminho (para a prévia ficar vermelha quando não dá). */
   const withCombat = (check: MoveCheck, id: string): MoveCheck => {
     const s = state(), t = s.tokens[id]
+    if (check.ok && check.portal && s.viewer.kind !== 'gm' && doorStatus(scene, check.portal, s.tokens, s.doors).blocked)
+      return { ok: false, reason: 'porta fechada' }
     const st = combatStatus(s.combat, t)
     if (!check.ok || !st.inCombat) return check
     if (!st.myTurn) return s.viewer.kind === 'gm' ? check : { ok: false, reason: 'não é a sua vez' }
@@ -253,6 +278,12 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       s.ping(scene.id,(start.x-left)/scale-scene.width/2,(start.y-top)/scale-scene.depth/2)
       return
     }
+    if (s.tool === 'area' && !e.button) {
+      const from = { x: clamp(at.x, 0, scene.width - 1), y: clamp(at.y, 0, scene.depth - 1) }
+      gesture = { start, offset: { x: left, y: top }, moved: false, area: from }
+      useGame.setState({ areaDraft: { sceneId: scene.id, shape: s.areaShape, from, to: from } })
+      return
+    }
     const ruler = s.tool === 'ruler' && !e.button ? at : undefined
     const token = !e.button && !ruler ? hit(start)?.token : undefined
     gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler }
@@ -275,8 +306,9 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (!gesture) return
     if (distance(p,gesture.start)>=5) gesture.moved=true
     if (!gesture.moved) return
-    const {id,ruler,start,offset} = gesture
-    if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:hover})
+    const {id,ruler,start,offset,area} = gesture
+    if (area) useGame.setState({ areaDraft: { sceneId: scene.id, shape: s.areaShape, from: area, to: { x: clamp(hover.x, 0, scene.width - 1), y: clamp(hover.y, 0, scene.depth - 1) } } })
+    else if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:hover})
     else if (id) {
       const t = s.tokens[id]
       if (t?.sceneId === scene.id && canControl(s.viewer,t) && !walks.has(id) && (!preview || !samePos(preview.to,hover)))
@@ -290,6 +322,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const end = (e: PointerEvent) => {
     if (!pointers.delete(e.pointerId)) return
     const s = state(), id = gesture?.id
+    if (gesture?.area) {
+      const d = s.areaDraft
+      if (e.type === 'pointerup' && d && (!samePos(d.from, d.to) || d.shape === 'rect')) s.addArea(d)
+      useGame.setState({ areaDraft: null })
+      gesture = undefined
+      return
+    }
     if (e.type === 'pointerup' && id && s.tokens[id]?.sceneId === scene.id && visibleTo(s.viewer,s.tokens[id])) {
       const p = local(e), t = s.tokens[id]
       if (!gesture!.moved && distance(p,gesture!.start)<5) s.openMenu(id)

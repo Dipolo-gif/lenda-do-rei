@@ -1,4 +1,4 @@
-import type { ChatMessage, Combat, GridPos, Token } from '../types'
+import type { Area, ChatMessage, Combat, DoorState, GridPos, Token } from '../types'
 
 /**
  * Ponte entre o jogo e a internet. Quando você está numa mesa online, `sync`
@@ -8,10 +8,15 @@ import type { ChatMessage, Combat, GridPos, Token } from '../types'
 export type Sync = {
   /** muda um token; `walk` = caminho a animar; `arrived` = acabou de passar por um portal */
   token: (id: string, patch: Partial<Token> & { walk?: GridPos[]; arrived?: boolean }) => void
+  /** área desenhada no mapa */
+  area: (a: Area) => void
+  removeArea: (id: string) => void
   /** tira um token do mapa (Mestre) */
   remove: (id: string) => void
-  campaign: (patch: { night?: boolean; combat?: Combat | null }) => void
+  campaign: (patch: { night?: boolean; combat?: Combat | null; doors?: Record<string, DoorState>; fog?: boolean }) => void
   message: (m: ChatMessage) => void
+  /** mensagem secreta (vai para uma coleção protegida) */
+  whisper: (m: ChatMessage) => void
   ping: (p: { sceneId: string; x: number; z: number; color: string }) => void
   stop: () => void
 }

@@ -1,4 +1,4 @@
-import type { Combat, GridPos, Portal, Scene, Token, Viewer } from '../types'
+import type { Combat, DoorState, GridPos, Portal, Scene, Token, Viewer } from '../types'
 import { blockedCells, inBounds, key, samePos } from './grid'
 
 // ─── Regras do jogo (puras, sem React) ───────────────────────────────
@@ -155,13 +155,49 @@ export function reachableCells(scene: Scene, tokens: Record<string, Token>, toke
  * Dentro de uma casa, perto (até 1 casa) de uma janela ou da porta de saída,
  * o jogador pode espiar o lado de fora: devolve qual mapa e onde centralizar.
  */
-export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scene>) {
+export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scene>, doors: Record<string, DoorState> = {}) {
   if (!scene.indoor) return null
   const near = (p: GridPos) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 1
   const exits = scene.portals.filter((p) => scenes[p.targetScene] && !scenes[p.targetScene].indoor)
-  const door = exits.find((p) => near(p.at))
+  const door = exits.find((p) => near(p.at) && doors[p.id] !== 'locked') // porta trancada não deixa ver
   if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }
   const win = scene.pieces.find((p) => p.kind === 'wall' && (p.variant === 'window' || p.variant === 'arched') && near(p.at))
   if (win && exits[0]) return { kind: 'janela' as const, sceneId: exits[0].targetScene, center: exits[0].spawn }
   return null
+}
+
+// ─── Portas trancadas e guardas ──────────────────────────────────────
+
+/** Guarda a até 2 casas da porta "vigia" ela. */
+export const GUARD_DOOR_RANGE = 2
+/** Mestre é avisado quando um jogador chega a até 3 casas de um guarda. */
+export const GUARD_ALERT_RANGE = 3
+const cheb = (a: GridPos, b: GridPos) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))
+
+/**
+ * A porta deixa passar? 'trancada' (o Mestre trancou), 'vigiada' (tem guarda perto e o Mestre
+ * não liberou) ou null (livre). Só vale para jogadores: o Mestre sempre passa.
+ */
+export function doorStatus(scene: Scene, portal: Portal, tokens: Record<string, Token>, doors: Record<string, DoorState>) {
+  const state = doors[portal.id]
+  if (state === 'locked') return { blocked: 'trancada' as const }
+  const guard = Object.values(tokens).find((t) => t.guard && t.sceneId === scene.id && cheb(t.pos, portal.at) <= GUARD_DOOR_RANGE)
+  if (guard && state !== 'open') return { blocked: 'vigiada' as const, guard }
+  return { blocked: null, guard, open: state === 'open' }
+}
+
+/** Guardas perto de uma posição (para o aviso ao Mestre). */
+export function guardsNear(tokens: Record<string, Token>, sceneId: string, pos: GridPos) {
+  return Object.values(tokens).filter((t) => t.guard && t.sceneId === sceneId && cheb(t.pos, pos) <= GUARD_ALERT_RANGE)
+}
+
+// ─── Áreas ───────────────────────────────────────────────────────────
+
+/** Texto do tamanho de uma área ("raio 6 m", "6 × 4,5 m", "9 m"). */
+export function areaSize(a: { shape: string; from: GridPos; to: GridPos }) {
+  const dx = Math.abs(a.to.x - a.from.x), dy = Math.abs(a.to.y - a.from.y)
+  const len = Math.round(Math.hypot(dx, dy) * 2) / 2
+  if (a.shape === 'circle') return `raio ${fmtM(Math.max(0.5, len) * METERS_PER_CELL)}`
+  if (a.shape === 'rect') return `${fmtM((dx + 1) * METERS_PER_CELL)} × ${fmtM((dy + 1) * METERS_PER_CELL)}`
+  return fmtM(len * METERS_PER_CELL)
 }

@@ -15,10 +15,11 @@ export function PeekWindow() {
   const viewer = useGame((s) => s.viewer)
   const tokens = useGame((s) => s.tokens)
   const scenes = useGame((s) => s.scenes)
+  const doors = useGame((s) => s.doors)
   const [open, setOpen] = useState(false)
   const me = viewer.kind === 'player' ? playerToken(tokens, viewer.playerId) : null
   const scene = me ? scenes[me.sceneId] : null
-  const peek = me && scene ? peekFrom(scene, me.pos, scenes) : null
+  const peek = me && scene ? peekFrom(scene, me.pos, scenes, doors) : null
 
   useEffect(() => {
     if (!peek) setOpen(false)

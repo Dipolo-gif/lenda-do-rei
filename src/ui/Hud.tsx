@@ -2,7 +2,9 @@ import { FADE_DURATION, useGame } from '../store/useGame'
 import { DicePanel, RollBanner } from './DicePanel'
 import { AppShell } from './app/AppShell'
 import { CombatTracker } from './CombatTracker'
+import { GuardWatch } from './GuardWatch'
 import { PeekWindow } from './PeekWindow'
+import { SecretPopup } from './SecretPopup'
 import { TokenMenu } from './TokenMenu'
 import { Toolbar } from './Toolbar'
 import { TopBar } from './TopBar'
@@ -24,6 +26,8 @@ export function Hud() {
           <TokenMenu />
           <CombatTracker />
           <PeekWindow />
+          <GuardWatch />
+          <SecretPopup />
         </>
       ) : (
         <AppShell />

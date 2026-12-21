@@ -6,6 +6,37 @@ const NPC_BOX=Math.round(PERSON*128/124) // os bonecos da folha ocupam 124 dos 1
 // folhas de caminhada das personagens: quadros 128×160, corpo com 148 px, pés a 4 px do fundo
 const SHEET_W=128, SHEET_H=160, SHEET_BODY=148, SHEET_FOOT=4
 
+/**
+ * Uma área no mapa. Círculo: centro + raio. Quadrado: de uma casa até outra.
+ * Cone: abre como no D&D (largura no fim = comprimento). Linha: 1 casa (1,5 m) de largura.
+ */
+export function areaPath(c,a){
+  const fx=(a.from.x+.5)*T, fy=(a.from.y+.5)*T, tx=(a.to.x+.5)*T, ty=(a.to.y+.5)*T
+  const len=Math.hypot(tx-fx,ty-fy)
+  c.beginPath()
+  if(a.shape==='circle')c.arc(fx,fy,Math.max(len,T*.5),0,Math.PI*2)
+  else if(a.shape==='rect'){
+    const x0=Math.min(a.from.x,a.to.x)*T,y0=Math.min(a.from.y,a.to.y)*T
+    c.rect(x0,y0,(Math.abs(a.to.x-a.from.x)+1)*T,(Math.abs(a.to.y-a.from.y)+1)*T)
+  }else{
+    const ang=Math.atan2(ty-fy,tx-fx)
+    if(a.shape==='cone'){
+      const half=Math.atan(.5)
+      c.moveTo(fx,fy);c.arc(fx,fy,len,ang-half,ang+half);c.closePath()
+    }else{
+      const nx=-Math.sin(ang)*T/2,ny=Math.cos(ang)*T/2
+      c.moveTo(fx+nx,fy+ny);c.lineTo(tx+nx,ty+ny);c.lineTo(tx-nx,ty-ny);c.lineTo(fx-nx,fy-ny);c.closePath()
+    }
+  }
+}
+function drawArea(c,a,color,time,draft){
+  areaPath(c,a)
+  c.globalAlpha=draft?.32:.22+.04*Math.sin(time*.003)
+  c.fillStyle=color;c.fill()
+  c.globalAlpha=.9;c.lineWidth=draft?2.5:2;c.setLineDash(draft?[8,6]:[]);c.strokeStyle=color;c.stroke()
+  c.setLineDash([]);c.globalAlpha=1
+}
+
 /** Brilhos dourados de quando o personagem chega por um portal. */
 function sparkles(c,x,y,age,seed,hidden){
   for(let i=0;i<7;i++){
@@ -94,7 +125,7 @@ function glow(c,x,y,r,alpha) {
   g.addColorStop(1,'rgba(252,120,25,0)')
   c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r)
 }
-export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach){
+export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight){
   const {margin,layer,lights,waves}=cache
   const night=state.night
   c.imageSmoothingEnabled=false
@@ -153,6 +184,18 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach){
     c.fillRect(drag.to.x*T,drag.to.y*T,T,T)
     for(const p of drag.check.path??[])ellipse(c,...xy(p),3,3,'#fff4c6')
   }
+  // visão e escuridão: escurece tudo que o personagem não enxerga
+  if(sight){
+    const m=cache.margin
+    c.beginPath()
+    c.rect(-m,-m,s.width*T+2*m,s.depth*T+2*m)
+    for(const k of sight){const i=k.indexOf(',');c.rect(+k.slice(0,i)*T,+k.slice(i+1)*T,T,T)}
+    c.fillStyle=state.night&&!s.indoor?'rgba(4,4,14,.93)':'rgba(10,8,22,.7)'
+    c.fill('evenodd')
+  }
+  // áreas (efeitos, zonas): todo mundo vê, mesmo na escuridão
+  for(const a of Object.values(state.areas??{}))if(a.sceneId===s.id)drawArea(c,a,a.color,time)
+  if(state.areaDraft?.sceneId===s.id)drawArea(c,state.areaDraft,state.areaColor,time,true)
   for(const {token:t,pos,portrait,sheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
     const walkSheet=sheet?.naturalWidth?sheet:null
     const [x,y]=xy(pos)
