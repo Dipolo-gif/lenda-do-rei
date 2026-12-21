@@ -149,6 +149,7 @@ join(cidade, [638, 133], 'Centro de treinamento', academia, [290, 440], 'Cidade'
 join(mata, [460, 35], 'Trilha da academia', academia, [700, 480], 'Mata')
 
 const sede = map('cedro_sede', 'Academia — alojamento e salas de treino', 'academy-a', 96, 64, true)
+sede.plan = 'sede'
 floor(sede, [26, 40, 740, 448], [308, 438, 368, 476])
 solid(sede, [245, 238, 436, 293], [62, 55, 111, 96], [180, 53, 222, 99], [284, 52, 315, 106], [502, 52, 549, 96], [663, 53, 692, 98], [48, 342, 98, 391], [210, 340, 265, 381], [485, 344, 535, 388], [658, 351, 696, 396])
 // Alojamentos laterais e banheiros: paredes completas, abertura somente
@@ -335,6 +336,19 @@ for (const d of maps) {
     open.delete(x + ',' + y); opaque.add(x + ',' + y)
   }
   for (const l of plan.bars ?? []) for (const [x, y] of lineCells(l)) open.delete(x + ',' + y)
+  if (plan.windows) {
+    // janelas no lugar do desenho: a casa livre mais perto de cada uma
+    scene.pieces = scene.pieces.filter((p) => !(p.kind === 'wall' && p.variant === 'window'))
+    const doorsAt = new Set(scene.portals.map((p) => k(p.at)))
+    for (const [wx, wy] of plan.windows) {
+      let at: GridPos | null = null
+      for (let r = 0; r < 5 && !at; r++)
+        for (let y = wy - r; y <= wy + r && !at; y++) for (let x = wx - r; x <= wx + r && !at; x++)
+          if (Math.max(Math.abs(x - wx), Math.abs(y - wy)) === r && open.has(x + ',' + y) && !doorsAt.has(x + ',' + y)) at = { x, y }
+      if (at) scene.pieces.push({ kind: 'wall', at, side: wy < scene.depth / 2 ? 'n' : 's', variant: 'window' })
+    }
+  }
+  if (plan.seats) scene.seats = plan.seats.map(([box, dir]) => ({ box, dir }))
   plan.doors?.forEach((door, i) => door.cells.forEach(([x, y], j) => {
     const c = x + ',' + y
     open.add(c); opaque.delete(c)

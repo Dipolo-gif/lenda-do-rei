@@ -419,7 +419,9 @@ export const useGame = create<GameState>((set, get) => {
         toast('🪑 Não dá pra sentar aí.')
         return false
       }
-      let facing = dir ?? spot.dir
+      // lugar marcado (banco da igreja, sofá, cabine...): senta virado para o lado certo
+      const hint = scene.seats?.find(({ box: b }) => cell.x >= b[0] && cell.x <= b[2] && cell.y >= b[1] && cell.y <= b[3])
+      let facing = hint?.dir ?? dir ?? spot.dir
       if (!samePos(spot.stand, token.pos)) {
         if (!get().moveToken(tokenId, spot.stand)) return false
         // chegou andando: fica virado para o lado que vinha (ex.: de frente para a mesa)

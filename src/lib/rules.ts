@@ -204,7 +204,8 @@ export function reachableCells(scene: Scene, tokens: Record<string, Token>, toke
  */
 export function peekFrom(scene: Scene, pos: GridPos, scenes: Record<string, Scene>, doors: Record<string, DoorState> = {}) {
   if (!scene.indoor) return null
-  const near = (p: GridPos) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= 1
+  const r = Math.max(1, Math.round(actorScaleOf(scene) * 0.8)) // ~1,2 m, na escala do mapa
+  const near = (p: GridPos) => Math.max(Math.abs(p.x - pos.x), Math.abs(p.y - pos.y)) <= r
   const exits = scene.portals.filter((p) => scenes[p.targetScene] && !scenes[p.targetScene].indoor)
   const door = exits.find((p) => near(p.at) && doors[p.doorKey ?? p.id] !== 'locked') // porta trancada não deixa ver
   if (door) return { kind: 'porta' as const, sceneId: door.targetScene, center: door.spawn }

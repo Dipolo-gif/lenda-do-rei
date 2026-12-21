@@ -15,6 +15,10 @@ if show:
     ya,yb,xa,xb=int(y*chp),int((y+1)*chp),int(x*cwp),int((x+1)*cwp)
     col=np.array([0,0,255]) if (x,y) in op else np.array([255,80,0])
     vis[ya:yb,xa:xb]=(vis[ya:yb,xa:xb]*.6+col*.4).astype(np.uint8)
+  for w in sc.get('windows',[]):
+    cv2.rectangle(vis,(int(w['x']*cwp),int(w['y']*chp)),(int((w['x']+1)*cwp),int((w['y']+1)*chp)),(255,255,0),-1)
+  for st in sc.get('seats',[]):
+    b=st['box']; cv2.rectangle(vis,(int(b[0]*cwp),int(b[1]*chp)),(int((b[2]+1)*cwp),int((b[3]+1)*chp)),(0,200,0),2)
   for p in sc['portals']:
     x,y=p['at']['x'],p['at']['y']; cv2.circle(vis,(int((x+.5)*cwp),int((y+.5)*chp)),5,(0,255,0) if not p['local'] else (0,255,255),-1)
 for gx in range(W+1):
