@@ -93,7 +93,14 @@ export type Scene = {
   base: string // cor da "ilha" embaixo do tabuleiro
   margin: number // borda decorativa (em casas) em volta do tabuleiro
   indoor: boolean // interiores: paredes recortadas, luz quente, não mudam com dia/noite
-  art?: { url: string; crop: [number, number, number, number] }
+  art?: {
+    url: string
+    crop: [number, number, number, number]
+    /** Tamanho real do arquivo (antes do recorte) para limitar o zoom. */
+    pixels?: [number, number]
+    /** Altura visual calibrada pela escala física dos objetos da planta. */
+    actorScale?: number
+  }
   paths?: GridPos[] // casas de trilha (só visual)
   water?: GridPos[] // rio/lago: bloqueia a passagem, exceto onde há ponte
   blocked?: GridPos[] // casas bloqueadas extras (ex.: paredes marcadas pelo Mestre)

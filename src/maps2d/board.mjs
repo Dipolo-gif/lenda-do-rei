@@ -138,7 +138,12 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     c.fillRect(0,0,s.width*T,s.depth*T)
     if(art.naturalWidth){
       const [x,y,w,h]=s.art.crop
+      // As plantas têm textura pintada, não pixels de uma folha de sprites.
+      // Filtra a ampliação só no cenário: personagens ainda ficam nítidos.
+      c.imageSmoothingEnabled=true
+      c.imageSmoothingQuality='high'
       c.drawImage(art,x*art.naturalWidth,y*art.naturalHeight,w*art.naturalWidth,h*art.naturalHeight,0,0,s.width*T,s.depth*T)
+      c.imageSmoothingEnabled=false
     }
   }else c.drawImage(layer,-margin,-margin)
   c.save()
@@ -224,6 +229,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
   // áreas (efeitos, zonas): todo mundo vê, mesmo na escuridão
   for(const a of Object.values(state.areas??{}))if(a.sceneId===s.id)drawArea(c,a,a.color,time)
   if(state.areaDraft?.sceneId===s.id)drawArea(c,state.areaDraft,state.areaColor,time,true)
+  const bodyScale=s.art?.actorScale??1
   for(const {token:t,pos,portrait,sheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
     const walkSheet=sheet?.naturalWidth?sheet:null
     const [x,y]=xy(pos)
@@ -257,9 +263,10 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     if(t.hidden)c.globalAlpha=.62
     // sombra encolhe quando o boneco sobe
     const shade=1-Math.min(.35,hop/30)
-    ellipse(c,x,y+16,19*shade,5.5*shade,'#2b102c80')
+    const footScale=Math.sqrt(bodyScale)
+    ellipse(c,x,y+16,19*shade*footScale,5.5*shade*footScale,'#2b102c80')
     if(selected||t.ownerId){
-      ellipse(c,x,y+16,19,5.5,'#0000')
+      ellipse(c,x,y+16,19*footScale,5.5*footScale,'#0000')
       c.strokeStyle=selected?'#fff6b9':t.color;c.lineWidth=2;c.stroke()
     }
     // poeirinha atrás dos pés a cada passo
@@ -273,7 +280,10 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
       }
       c.globalAlpha=t.hidden?.62:1
     }
-    c.save();c.translate(x,y+18-hop)
+    // Aumenta toda a figura ancorada nos pés; não desloca as coordenadas
+    // do token, doorway, linhas de visão ou a grade multiplayer.
+    c.save();c.translate(x,y+18-hop*bodyScale)
+    c.scale(bodyScale,bodyScale)
     c.rotate(tilt)
     if(walkSheet){
       // folha 4×4: linha = direção, coluna = quadro da passada (parado: em pé, quadro 2)

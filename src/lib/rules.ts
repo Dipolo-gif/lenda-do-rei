@@ -7,6 +7,8 @@ import { blockedCells, inBounds, key, samePos } from './grid'
 
 /** Velocidade de caminhada (casas por segundo). Cliente e servidor usam a mesma. */
 export const WALK_SPEED = 3.4
+export const actorScaleOf = (scene?: Scene) => scene?.art?.actorScale ?? 1
+export const walkSpeedFor = (scene?: Scene) => WALK_SPEED * actorScaleOf(scene)
 
 export type MoveCheck = { ok: false; reason: string } | { ok: true; portal: Portal | null; path: GridPos[] }
 
@@ -114,11 +116,13 @@ export function freeCellNear(tokens: Record<string, Token>, scene: Scene, spawn:
 
 /** 1 casa = 1,5 m. No combate, andar na diagonal também custa 1 casa (como no D&D 5e). */
 export const METERS_PER_CELL = 1.5
+/** A malha fina das plantas permite passos menores em metros. */
+export const metersPerCell = (scene?: Scene) => METERS_PER_CELL / actorScaleOf(scene)
 /** Deslocamento padrão por turno. */
 export const BASE_SPEED_M = 9
 export const speedOf = (t: Token) => t.speed ?? BASE_SPEED_M
 /** Metros que um caminho gasta. */
-export const pathMeters = (path: GridPos[]) => Math.max(0, path.length - 1) * METERS_PER_CELL
+export const pathMeters = (path: GridPos[], scene?: Scene) => Math.max(0, path.length - 1) * metersPerCell(scene)
 /** "4,5 m" */
 export const fmtM = (m: number) => `${Number.isInteger(m) ? m : m.toFixed(1).replace('.', ',')} m`
 
@@ -203,11 +207,12 @@ export function guardsNear(tokens: Record<string, Token>, sceneId: string, pos: 
 // ─── Áreas ───────────────────────────────────────────────────────────
 
 /** Texto do tamanho de uma área ("raio 6 m", "6 × 4,5 m", "9 m"). */
-export function areaSize(a: { shape: string; from: GridPos; to: GridPos }) {
+export function areaSize(a: { shape: string; from: GridPos; to: GridPos }, scene?: Scene) {
   const dx = Math.abs(a.to.x - a.from.x), dy = Math.abs(a.to.y - a.from.y)
   const len = Math.round(Math.hypot(dx, dy) * 2) / 2
-  if (a.shape === 'circle') return `raio ${fmtM(Math.max(0.5, len) * METERS_PER_CELL)}`
-  if (a.shape === 'rect') return `${fmtM((dx + 1) * METERS_PER_CELL)} × ${fmtM((dy + 1) * METERS_PER_CELL)}`
-  return fmtM(len * METERS_PER_CELL)
+  const unit = metersPerCell(scene)
+  if (a.shape === 'circle') return `raio ${fmtM(Math.max(0.5, len) * unit)}`
+  if (a.shape === 'rect') return `${fmtM((dx + 1) * unit)} × ${fmtM((dy + 1) * unit)}`
+  return fmtM(len * unit)
 }
 

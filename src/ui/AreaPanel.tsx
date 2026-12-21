@@ -21,6 +21,7 @@ export function AreaPanel() {
   const viewer = useGame((s) => s.viewer)
   const removeArea = useGame((s) => s.removeArea)
   const sceneId = useViewSceneId()
+  const scene = useGame((s) => s.scenes[sceneId])
   const mobile = useIsMobile()
   if (tool !== 'area') return null
   const gm = viewer.kind === 'gm'
@@ -78,7 +79,7 @@ export function AreaPanel() {
               <div key={a.id} className="flex items-center gap-2 rounded-lg bg-black/25 px-2 py-1 text-xs">
                 <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: a.color }} />
                 <span className="flex-1 truncate">
-                  {SHAPES.find((s) => s.id === a.shape)?.label} · {areaSize(a)}
+                  {SHAPES.find((s) => s.id === a.shape)?.label} · {areaSize(a, scene)}
                 </span>
                 {(gm || a.by === me) && (
                   <button className="text-white/50 hover:text-[#ff9b8f]" onClick={() => removeArea(a.id)} aria-label="Apagar área">
@@ -93,3 +94,4 @@ export function AreaPanel() {
     </div>
   )
 }
+

@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { screen2D } from '../lib/labels'
 import { useGame, useViewSceneId, visibleTo } from '../store/useGame'
 import { gridDistance } from '../lib/grid'
-import { areaSize, canControl, doorStatus } from '../lib/rules'
+import { areaSize, canControl, doorStatus, fmtM, metersPerCell } from '../lib/rules'
 import { conditionMeta, HpBar, shortName } from './common'
 import { EyeOff } from 'lucide-react'
 
@@ -105,13 +105,13 @@ export function LabelsLayer() {
       })}
       {areaDraft && areaDraft.sceneId === sceneId && (
         <div ref={reg('area:draft')} className="absolute top-0 left-0" style={{ visibility: 'hidden' }}>
-          <div className="panel px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-gold-soft">{areaSize(areaDraft)}</div>
+          <div className="panel px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-gold-soft">{areaSize(areaDraft, scene)}</div>
         </div>
       )}
       {ruler && ruler.sceneId === sceneId && (
         <div ref={reg('ruler:end')} className="absolute top-0 left-0" style={{ visibility: 'hidden' }}>
           <div className="panel px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-gold-soft">
-            {gridDistance(ruler.from, ruler.to)} casas · {(gridDistance(ruler.from, ruler.to) * 1.5).toLocaleString('pt-BR')} m
+            {gridDistance(ruler.from, ruler.to)} casas · {fmtM(gridDistance(ruler.from, ruler.to) * metersPerCell(scene))}
           </div>
         </div>
       )}

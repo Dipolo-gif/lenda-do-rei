@@ -3,7 +3,7 @@ import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
 import { blockedCells, inBounds, key } from '../lib/grid'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
-import { WALK_SPEED, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
+import { walkSpeedFor, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters } from '../lib/rules'
 import type { Area, AreaShape, ChatMessage, Combat, DiceResult, DoorState, GridPos, Scene, Token, Viewer } from '../types'
 
 // ─── Estado do cliente ───────────────────────────────────────────────
@@ -437,7 +437,7 @@ export const useGame = create<GameState>((set, get) => {
           return false
         }
         if (st.myTurn) {
-          const cost = pathMeters(check.path)
+          const cost = pathMeters(check.path, scene)
           if (cost > st.left + 1e-6) {
             toast(st.left > 0 ? `Combate: só restam ${fmtM(st.left)} de movimento` : 'Combate: seu movimento acabou neste turno')
             return false
@@ -451,7 +451,7 @@ export const useGame = create<GameState>((set, get) => {
       set((s) => ({ walks: { ...s.walks, [tokenId]: check.path }, menuTokenId: null }))
       changeToken(tokenId, { pos: to }, { walk: check.path })
       if (!check.portal) return true
-      const walkMs = (pathLength(check.path) / WALK_SPEED) * 1000 + 120
+      const walkMs = (pathLength(check.path) / walkSpeedFor(scene)) * 1000 + 120
 
       // 2) pisou num portal → teleporta para outra cena
       const portal = check.portal

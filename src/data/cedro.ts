@@ -8,12 +8,21 @@ type Crop = [number, number, number, number]
 type Draft = { scene: Scene; open: Set<string>; artW: number; artH: number }
 const k = (p: GridPos) => p.x + ',' + p.y
 const maps: Draft[] = []
+// A grade é uma malha fina de colisão, não a altura de um personagem.
+// Calibração por arte: nas plantas de interiores, a pessoa tem altura
+// equivalente à de uma porta e fica maior que as cadeiras.
+const ART_SCALE: Record<string, number> = {
+  city: 1.8, center: 2.05, residential: 2.05, pastures: 1.85,
+  forest: 1.75, 'academy-b': 2.05, 'academy-a': 2.15,
+  extra: 2.65, interiors: 2.75,
+}
 function map(id: string, name: string, asset: string, width: number, depth: number, indoor = false,
   crop: Crop = [0, 0, 1, 1], artW = 768, artH = 512): Draft {
   const scene: Scene = { id, name, width, depth, indoor, margin: 0,
     ground: { kind: 'grass', a: '#3d4934', b: '#37452e', path: '#9b8766' },
     base: '#171b18', pieces: [], portals: [],
-    art: { url: import.meta.env.BASE_URL + 'cedro/' + asset + '.webp', crop } }
+    art: { url: import.meta.env.BASE_URL + 'cedro/' + asset + '.webp?v=2', crop,
+      pixels: [1536, 1024], actorScale: ART_SCALE[asset] ?? 1 } }
   const d = { scene, open: new Set<string>(), artW, artH }
   maps.push(d)
   return d
@@ -169,16 +178,17 @@ windowAt(sede, [62, 43], 'n'); windowAt(sede, [701, 43], 'n')
 // As casas ocupam 44 × 40 casas de jogo, incluindo quartos e corredores.
 type Layout = { furn: Rect[]; walls?: [Point, Point, Point, string][]; closedWalls?: [Point, Point][]; windows?: Point[] }
 const layouts: Layout[] = [
-  { furn: [[44, 35, 88, 78], [118, 25, 149, 67], [191, 45, 227, 73], [57, 126, 113, 175], [175, 151, 210, 178], [159, 99, 228, 122]],
-    walls: [[[111, 23], [111, 91], [111, 82], 'Quarto principal'], [[169, 23], [169, 92], [169, 81], 'Quarto de hóspedes'], [[111, 75], [169, 75], [139, 75], 'Banheiro'], [[156, 94], [156, 144], [156, 128], 'Cozinha']],
-    closedWalls: [[[20, 92], [111, 92]], [[169, 92], [233, 92]]],
+  { furn: [[51, 40, 84, 80], [118, 39, 131, 66], [143, 39, 152, 64], [200, 47, 231, 69], [58, 129, 95, 151], [67, 157, 90, 174], [104, 158, 119, 178], [176, 153, 204, 179], [166, 101, 232, 126]],
+    walls: [[[113, 23], [113, 92], [113, 82], 'Quarto principal'], [[170, 23], [170, 92], [170, 82], 'Quarto de hóspedes'], [[113, 75], [170, 75], [138, 75], 'Banheiro'], [[152, 92], [152, 155], [152, 130], 'Cozinha'], [[113, 92], [113, 128], [113, 113], 'Sala de estar']],
+    closedWalls: [[[20, 92], [113, 92]], [[170, 92], [233, 92]], [[152, 92], [170, 92]]],
     windows: [[67, 28], [207, 28], [23, 138], [232, 162]] },
-  { furn: [[43, 34, 85, 62], [110, 20, 144, 55], [183, 33, 219, 62], [28, 86, 98, 110], [166, 85, 231, 111], [32, 135, 99, 177], [175, 143, 215, 175]],
-    walls: [[[100, 18], [100, 73], [100, 64], 'Quarto principal'], [[153, 18], [153, 73], [153, 63], 'Quarto de hóspedes'], [[100, 61], [153, 61], [126, 61], 'Banheiro'], [[105, 79], [105, 126], [105, 119], 'Cozinha'], [[105, 126], [105, 188], [105, 146], 'Sala de estar'], [[151, 79], [151, 126], [151, 119], 'Escritório'], [[151, 126], [151, 188], [151, 157], 'Sala de jantar']],
-    closedWalls: [[[23, 73], [100, 73]], [[153, 73], [233, 73]], [[23, 126], [105, 126]], [[151, 126], [233, 126]]],
+  { furn: [[48, 31, 81, 68], [107, 25, 123, 50], [142, 40, 150, 52], [185, 36, 215, 62], [26, 83, 94, 112], [165, 82, 230, 103], [180, 104, 211, 123], [48, 135, 73, 161], [49, 169, 77, 187], [173, 147, 211, 182]],
+    walls: [[[103, 18], [103, 78], [103, 70], 'Quarto principal'], [[162, 18], [162, 78], [162, 71], 'Quarto de hóspedes'], [[103, 61], [162, 61], [126, 61], 'Banheiro'], [[105, 78], [105, 124], [105, 115], 'Cozinha'], [[105, 124], [105, 190], [105, 145], 'Sala de estar'], [[151, 78], [151, 132], [151, 114], 'Escritório'], [[151, 132], [151, 190], [151, 157], 'Sala de jantar']],
+    closedWalls: [[[23, 78], [103, 78]], [[162, 78], [233, 78]], [[23, 124], [105, 124]], [[151, 132], [233, 132]]],
     windows: [[65, 21], [204, 21], [24, 168], [232, 165]] },
-  { furn: [[27, 29, 53, 85], [92, 31, 151, 58], [192, 33, 222, 68], [30, 138, 57, 167], [112, 87, 150, 119], [198, 149, 225, 173], [181, 113, 226, 132]],
-    walls: [[[73, 23], [73, 128], [73, 77], 'Serviço'], [[175, 23], [175, 132], [175, 79], 'Despensa'], [[74, 129], [106, 129], [97, 129], 'Quarto esquerdo'], [[150, 130], [176, 130], [165, 130], 'Quarto direito']],
+  { furn: [[26, 36, 35, 91], [39, 24, 53, 62], [57, 46, 70, 62], [80, 42, 148, 65], [181, 38, 230, 67], [25, 143, 61, 178], [106, 82, 145, 113], [198, 146, 231, 177], [181, 108, 194, 137]],
+    walls: [[[76, 23], [76, 131], [76, 75], 'Serviço'], [[175, 23], [175, 131], [175, 77], 'Despensa'], [[97, 131], [97, 192], [97, 146], 'Quarto esquerdo'], [[153, 131], [153, 192], [153, 146], 'Quarto direito']],
+    closedWalls: [[[23, 100], [76, 100]], [[175, 100], [233, 100]], [[76, 131], [97, 131]], [[153, 131], [175, 131]]],
     windows: [[37, 25], [202, 25], [29, 157], [226, 157]] },
   { furn: [[35, 38, 68, 72], [109, 32, 132, 60], [184, 37, 219, 67], [37, 103, 75, 136], [38, 145, 94, 178], [192, 143, 220, 174]],
     walls: [[[105, 22], [105, 93], [105, 83], 'Quarto abandonado'], [[157, 22], [157, 93], [157, 83], 'Quarto dos fundos'], [[105, 72], [157, 72], [130, 72], 'Banheiro'], [[158, 94], [158, 145], [158, 133], 'Cozinha']],
@@ -198,6 +208,13 @@ const layouts: Layout[] = [
 ]
 function extra(id: string, name: string, index: number, outside: Draft, entrance: Point) {
   const d = map(id, name, 'extra', 44, 40, true, [index % 4 / 4, Math.floor(index / 4) / 3, 1 / 4, 1 / 3], 256, 227.67)
+  // Cada planta residencial agora tem um arquivo exclusivo em alta definição.
+  // As mesmas coordenadas normalizadas mantêm a grade e as saídas intactas.
+  if (index <= 3 && d.scene.art) {
+    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/house-' + index + '-hd.png'
+    d.scene.art.crop = [0, 0, 1, 1]
+    d.scene.art.pixels = [1331, 1182]
+  }
   const layout = layouts[index]
   floor(d, [23, 24, 233, 194], [119, 190, 139, 218])
   solid(d, ...layout.furn)
@@ -211,6 +228,12 @@ function extra(id: string, name: string, index: number, outside: Draft, entrance
 // Os seis estabelecimentos da primeira folha têm pisos e mobiliário próprios.
 function service(id: string, name: string, index: number, outside: Draft, entrance: Point) {
   const d = map(id, name, 'interiors', 44, 44, true, [index % 3 / 3, Math.floor(index / 3) / 2, 1 / 3, 1 / 2], 256, 256)
+  // Planta individual remasterizada (mesmas coordenadas da imagem original).
+  if (index === 3 && d.scene.art) {
+    d.scene.art.url = import.meta.env.BASE_URL + 'cedro/diner-hd.png'
+    d.scene.art.crop = [0, 0, 1, 1]
+    d.scene.art.pixels = [1254, 1254]
+  }
   const bottom = index === 4 ? 64 : 128
   floor(d, [21, 28, 235, 218], [bottom - 11, 214, bottom + 11, 247])
   const obstacles: Rect[][] = [
