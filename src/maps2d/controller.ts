@@ -1,4 +1,4 @@
-import { sitSheetFor, walkSheetFor } from '../data/characters'
+import { fightSheetFor, sitSheetFor, walkSheetFor } from '../data/characters'
 import { key, samePos } from '../lib/grid'
 import { visibleCells } from '../lib/vision'
 import { screen2D } from '../lib/labels'
@@ -145,7 +145,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         facing.set(token.id, { left: pos.left, dir: seat.dir })
       } else sitting.delete(token.id)
       // parado: NPCs passeiam um pouco e olham em volta (só na tela)
-      if (!seat && !pos.moving && token.id !== gesture?.id && token.id !== s.menuTokenId) {
+      if (!seat && !pos.moving && token.id !== gesture?.id && token.id !== s.menuTokenId && !combatStatus(s.combat, token).inCombat) {
         const a = ambient(token, time)
         pos = { ...pos, x: pos.x + a.dx, y: pos.y + a.dy, moving: a.moving, left: a.left, stroll: a.stroll }
       }
@@ -177,14 +177,17 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         sheet.src = sheetUrl
         sheets.set(sheetUrl, sheet)
       }
-      const sitUrl = token.seat ? sitSheetFor(token.image) : undefined
-      let sitSheet = sitUrl ? sheets.get(sitUrl) : undefined
-      if (sitUrl && !sitSheet) {
-        sitSheet = new Image()
-        sitSheet.src = sitUrl
-        sheets.set(sitUrl, sitSheet)
+      const load = (url?: string) => {
+        if (!url) return undefined
+        let img = sheets.get(url)
+        if (!img) { img = new Image(); img.src = url; sheets.set(url, img) }
+        return img
       }
-      actors.push({ token, pos, portrait, sheet, sitSheet })
+      const sitSheet = load(token.seat ? sitSheetFor(token.image) : undefined)
+      // em combate (e parado), fica na pose de luta
+      const fighting = !token.seat && combatStatus(s.combat, token).inCombat
+      const fightSheet = load(fighting ? fightSheetFor(token.image) : undefined)
+      actors.push({ token, pos, portrait, sheet, sitSheet, fightSheet })
     }
     if (peek) {
       ctx.resetTransform()

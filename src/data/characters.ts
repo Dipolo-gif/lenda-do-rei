@@ -21,3 +21,9 @@ export function sitSheetFor(image?: string) {
   const m = image?.match(/characters\/(moira|lucia|personagem-3|personagem-4)\.png$/)
   return m ? `${import.meta.env.BASE_URL}characters/${m[1]}-sit.png` : undefined
 }
+
+/** Folha "em combate" (pose de luta parada; mesmo formato da folha de sentado). */
+export function fightSheetFor(image?: string) {
+  const m = image?.match(/characters\/(moira|lucia|personagem-3|personagem-4)\.png$/)
+  return m ? `${import.meta.env.BASE_URL}characters/${m[1]}-fight.png` : undefined
+}

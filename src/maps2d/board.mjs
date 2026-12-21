@@ -252,7 +252,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
   for(const a of Object.values(state.areas??{}))if(a.sceneId===s.id)drawArea(c,a,a.color,time)
   if(state.areaDraft?.sceneId===s.id)drawArea(c,state.areaDraft,state.areaColor,time,true)
   const bodyScale=s.art?.actorScale??1
-  for(const {token:t,pos,portrait,sheet,sitSheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
+  for(const {token:t,pos,portrait,sheet,sitSheet,fightSheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
     const walkSheet=sheet?.naturalWidth?sheet:null
     const [x,y]=xy(pos)
     const selected=state.menuTokenId===t.id||drag?.id===t.id||same(t.pos,hover)
@@ -319,6 +319,11 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
         const sr=({down:0,left:1,right:2,up:3})[pos.dir||'down']
         const sh2=SIT_H*PERSON/(SHEET_BODY*2), sw2=SIT_W*sh2/SIT_H
         c.drawImage(sitSheet,0,sr*SIT_H,SIT_W,SIT_H,-sw2/2,-sh2+SIT_FOOT*sh2/SIT_H+SIT_LIFT[pos.dir||'down']*PERSON,sw2,sh2)
+      }else if(!pos.moving&&!pos.seated&&fightSheet?.naturalWidth){
+        // pose de combate: mesma escala, guarda alta; o respirar já vem do sx/sy
+        const fr=({down:0,left:1,right:2,up:3})[pos.dir||'down']
+        const fh=SIT_H*PERSON/(SHEET_BODY*2), fw=SIT_W*fh/SIT_H
+        c.drawImage(fightSheet,0,fr*SIT_H,SIT_W,SIT_H,-fw/2,-fh+SIT_FOOT*fh/SIT_H,fw,fh)
       }else if(pos.seated)sitting(c,walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
       else c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
       c.restore()
