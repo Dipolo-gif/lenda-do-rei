@@ -13,6 +13,8 @@ import type { ChatMessage, DiceResult, GridPos, Scene, Token, Viewer } from '../
 const FADE_MS = 320
 
 export type Tool = 'move' | 'ruler' | 'ping'
+/** O que o Mestre escolheu para colocar no mapa. */
+export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string }
 export type Ping = { id: number; sceneId: string; x: number; z: number; color: string; t: number }
 export type Ruler = { sceneId: string; from: GridPos; to: GridPos } | null
 
@@ -37,7 +39,8 @@ type GameState = {
   ruler: Ruler
   pings: Ping[]
   menuTokenId: string | null // token com o menu aberto
-  panel: 'none' | 'scenes' | 'help' // painéis da barra de ferramentas
+  placing: NewToken | null // Mestre escolheu um personagem e vai clicar no mapa para colocar
+  panel: 'none' | 'scenes' | 'help' | 'add' // painéis da barra de ferramentas
   chatOpen: boolean
   messages: ChatMessage[]
   lastRoll: { id: string; who: string; color: string; roll: DiceResult } | null // resultado grande na tela
@@ -59,6 +62,12 @@ type GameState = {
   setPanel: (p: GameState['panel']) => void
   setChatOpen: (open: boolean) => void
   updateToken: (id: string, patch: Partial<Token>) => void
+  /** Mestre: escolhe um personagem para colocar (o próximo clique no mapa coloca) */
+  startPlacing: (t: NewToken | null) => void
+  /** coloca o personagem escolhido nesta casa (ou na mais perto livre) */
+  placeAt: (sceneId: string, pos: GridPos) => void
+  /** Mestre: tira um token do mapa */
+  removeToken: (id: string) => void
   sendToScene: (tokenId: string, sceneId: string) => void
   focusOn: (tokenId: string) => void
   say: (text: string) => void
@@ -130,6 +139,7 @@ export const useGame = create<GameState>((set, get) => {
     pings: [],
     menuTokenId: null,
     panel: 'none',
+    placing: null,
     chatOpen: typeof window !== 'undefined' && window.innerWidth >= 1100,
     messages: [
       { id: 'boas-vindas', time: Date.now(), who: 'Mesa', color: '#d9b45a', kind: 'system', text: 'Bem-vindos a Cuthullus! Use /r 1d20+5 no chat ou a bandeja de dados para rolar.' },
@@ -189,6 +199,39 @@ export const useGame = create<GameState>((set, get) => {
     setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? 'none' : panel })),
     setChatOpen: (chatOpen) => set({ chatOpen }),
     updateToken: (id, patch) => changeToken(id, patch),
+    startPlacing: (placing) => set({ placing, panel: 'none', menuTokenId: null, tool: 'move', ruler: null }),
+    placeAt: (sceneId, at) => {
+      const s = get()
+      const t = s.placing
+      const scene = s.scenes[sceneId]
+      if (!t || !scene) return
+      const id = `tk_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      const pos = freeCellNear(s.tokens, scene, at, id)
+      const token: Token = {
+        id,
+        name: t.name,
+        color: t.color,
+        model: t.model,
+        ...(t.image ? { image: t.image } : {}),
+        ownerId: t.ownerId ?? null,
+        hp: { cur: t.hp, max: t.hp },
+        conditions: [],
+        hidden: !!t.hidden,
+        sceneId,
+        pos,
+      }
+      set({ placing: null, menuTokenId: id })
+      changeToken(id, token, { arrived: true })
+      set((st) => ({ arrivals: { ...st.arrivals, [id]: performance.now() } }))
+    },
+    removeToken: (id) => {
+      set((s) => {
+        const tokens = { ...s.tokens }
+        delete tokens[id]
+        return { tokens, menuTokenId: s.menuTokenId === id ? null : s.menuTokenId }
+      })
+      getSync()?.remove(id)
+    },
 
     sendToScene: (tokenId, sceneId) => {
       const { tokens, scenes } = get()

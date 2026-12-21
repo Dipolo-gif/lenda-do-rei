@@ -1,5 +1,5 @@
 import { CharacterPicker } from './CharacterPicker'
-import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, X } from 'lucide-react'
+import { Box, Crosshair, Eye, EyeOff, Heart, ImageUp, Minus, Plus, Send, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { shrinkImage } from '../lib/images'
@@ -201,6 +201,7 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
             {token.hidden ? <Eye size={15} /> : <EyeOff size={15} />} {token.hidden ? 'Mostrar' : 'Esconder'}
           </button>
         )}
+        {gm && <RemoveButton id={token.id} />}
       </div>
 
       {gm && (
@@ -246,5 +247,20 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
       />
       {edit && <p className="mt-2 text-[10px] leading-snug text-white/35">Imagem: PNG/WebP de corpo inteiro com fundo transparente.</p>}
     </div>
+  )
+}
+
+/** Mestre: tira o token do mapa (clique duas vezes para confirmar). */
+function RemoveButton({ id }: { id: string }) {
+  const remove = useGame((s) => s.removeToken)
+  const [sure, setSure] = useState(false)
+  return (
+    <button
+      className={`btn text-xs ${sure ? 'text-[#ff9b8f] ring-1 ring-[#ff9b8f]/50' : ''}`}
+      onClick={() => (sure ? remove(id) : setSure(true))}
+      onBlur={() => setSure(false)}
+    >
+      <Trash2 size={15} /> {sure ? 'Confirmar' : 'Remover'}
+    </button>
   )
 }

@@ -10,10 +10,12 @@ import {
   Ruler,
   Sparkles,
   Sun,
+  UserPlus,
   X,
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { useGame, type Tool } from '../store/useGame'
+import { AddTokenPanel } from './AddTokenPanel'
 import { Portrait, Sheet, useIsMobile } from './common'
 
 /**
@@ -44,7 +46,7 @@ export function Toolbar() {
       const map: Record<string, Tool> = { v: 'move', r: 'ruler', p: 'ping' }
       if (map[k]) setTool(map[k])
       if (k === 'escape') {
-        useGame.setState({ menuTokenId: null, panel: 'none', ruler: null })
+        useGame.setState({ menuTokenId: null, panel: 'none', ruler: null, placing: null })
         setTool('move')
       }
     }
@@ -83,6 +85,7 @@ export function Toolbar() {
         {gm && (
           <>
             <Sep />
+            <B on={panel === 'add'} icon={<UserPlus size={19} />} tip="Adicionar personagem" onClick={() => setPanel('add')} />
             <B on={panel === 'scenes'} icon={<MapIcon size={20} />} tip="Cenas" onClick={() => setPanel('scenes')} />
             <B on={night} icon={night ? <Moon size={19} /> : <Sun size={19} />} tip={night ? 'Virar dia' : 'Virar noite'} onClick={toggleNight} />
           </>
@@ -100,6 +103,7 @@ export function Toolbar() {
         )}
       </div>
       {panel === 'scenes' && gm && <ScenesPanel mobile={mobile} />}
+      {panel === 'add' && gm && <AddTokenPanel mobile={mobile} />}
       {panel === 'help' && <HelpPanel mobile={mobile} />}
       <ToolHint />
     </>
@@ -109,6 +113,16 @@ export function Toolbar() {
 /** Aviso discreto de qual ferramenta está ativa (some no modo mover). */
 function ToolHint() {
   const tool = useGame((s) => s.tool)
+  const placing = useGame((s) => s.placing)
+  if (placing)
+    return (
+      <div className="panel anim-rise pointer-events-auto absolute top-[92px] left-1/2 flex -translate-x-1/2 items-center gap-2 px-3 py-1.5 text-xs text-gold-soft lg:top-[70px]">
+        Clique no mapa onde quer colocar <b>{placing.name}</b>
+        <button className="text-white/60 underline" onClick={() => useGame.setState({ placing: null })}>
+          cancelar (Esc)
+        </button>
+      </div>
+    )
   if (tool === 'move') return null
   const text = tool === 'ruler' ? 'Régua: arraste no mapa para medir' : 'Pingar: clique no mapa para chamar atenção'
   return (
@@ -187,6 +201,7 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
   const rows: [string, string][] = [
     ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
+    ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
     ['Clicar num token', 'abre o menu (vida, condições…)'],
     ['Arrastar no vazio', 'move o mapa'],
     ['Roda do mouse / pinça', 'zoom'],

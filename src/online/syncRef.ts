@@ -8,6 +8,8 @@ import type { ChatMessage, GridPos, Token } from '../types'
 export type Sync = {
   /** muda um token; `walk` = caminho a animar; `arrived` = acabou de passar por um portal */
   token: (id: string, patch: Partial<Token> & { walk?: GridPos[]; arrived?: boolean }) => void
+  /** tira um token do mapa (Mestre) */
+  remove: (id: string) => void
   campaign: (patch: { night?: boolean }) => void
   message: (m: ChatMessage) => void
   ping: (p: { sceneId: string; x: number; z: number; color: string }) => void

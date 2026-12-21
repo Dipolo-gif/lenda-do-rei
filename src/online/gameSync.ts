@@ -9,6 +9,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  deleteDoc,
 } from 'firebase/firestore'
 import { useGame } from '../store/useGame'
 import type { ChatMessage, GridPos, Token } from '../types'
@@ -124,6 +125,9 @@ export function connectGame(campaignId: string): Promise<void> {
         }
         // merge: cria o token se não existir e, se existir, muda só esses campos
         setDoc(doc(tokensCol, id), data, { merge: true }).catch((e) => console.warn('[online] falha ao salvar token', e))
+      },
+      remove: (id) => {
+        deleteDoc(doc(tokensCol, id)).catch((e) => console.warn('[online] falha ao remover token', e))
       },
       campaign: (patch) => {
         updateDoc(doc(db!, 'campaigns', campaignId), patch).catch((e) => console.warn('[online]', e))

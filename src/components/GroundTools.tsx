@@ -22,6 +22,12 @@ export function GroundInput({ scene }: { scene: Scene }) {
 
   const onDown = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return
+    const placing = useGame.getState().placing
+    if (placing) {
+      e.stopPropagation()
+      useGame.getState().placeAt(scene.id, worldToGrid(e.point.x, e.point.z, scene))
+      return
+    }
     if (tool === 'move') {
       // clique no chão fecha o menu do token
       if (useGame.getState().menuTokenId) useGame.setState({ menuTokenId: null })

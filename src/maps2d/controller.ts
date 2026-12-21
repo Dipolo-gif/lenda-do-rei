@@ -207,6 +207,11 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       return
     }
     const at = grid(start)
+    if (s.placing && !e.button) {
+      s.placeAt(scene.id, { x: clamp(at.x, 0, scene.width - 1), y: clamp(at.y, 0, scene.depth - 1) })
+      pointers.delete(e.pointerId)
+      return
+    }
     if (s.tool === 'ping' && !e.button) {
       s.ping(scene.id,(start.x-left)/scale-scene.width/2,(start.y-top)/scale-scene.depth/2)
       return
@@ -220,7 +225,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const move = (e: PointerEvent) => {
     const p = local(e), s = state()
     hover = grid(p)
-    canvas.style.cursor = s.tool !== 'move' ? 'crosshair' : gesture ? 'grabbing' : hit(p) ? 'grab' : 'default'
+    canvas.style.cursor = s.placing || s.tool !== 'move' ? 'crosshair' : gesture ? 'grabbing' : hit(p) ? 'grab' : 'default'
     if (!pointers.has(e.pointerId)) return
     pointers.set(e.pointerId,p)
     if (pointers.size>=2) {
