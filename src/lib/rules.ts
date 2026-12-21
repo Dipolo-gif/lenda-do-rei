@@ -26,6 +26,29 @@ const DIRS = [
   [1, 1], [1, -1], [-1, 1], [-1, -1],
 ]
 
+/**
+ * Telhados: nos mapas de rua, o que é sólido E tapa a visão (casas, prédios, muros)
+ * pode ser escalado. Dá pra andar por cima e descer de novo. Dentro de casa, não.
+ */
+const climbCache = new WeakMap<Scene, Set<string>>()
+export function climbCells(scene: Scene): Set<string> {
+  let set = climbCache.get(scene)
+  if (!set) {
+    set = new Set<string>()
+    if (!scene.indoor) {
+      const opaque = opaqueGrid(scene), blocked = blockedCells(scene)
+      const water = new Set((scene.water ?? []).map(key))
+      for (const k of blocked) {
+        const [x, y] = k.split(',').map(Number)
+        if (!water.has(k) && opaque[y * scene.width + x]) set.add(k)
+      }
+    }
+    climbCache.set(scene, set)
+  }
+  return set
+}
+export const onRoof = (scene: Scene | undefined, p: GridPos) => !!scene && climbCells(scene).has(key(p))
+
 /** Trancas internas afetam o caminho, mas o Mestre ainda pode passar. */
 function movementBlocks(scene: Scene, tokens: Record<string, Token> | null, doors?: Record<string, DoorState>) {
   const base = blockedCells(scene)
@@ -48,7 +71,10 @@ export function findPath(
   doors?: Record<string, DoorState>,
 ): GridPos[] | null {
   if (samePos(from, to)) return [from]
-  const blocked = movementBlocks(scene, tokens, doors)
+  let blocked = movementBlocks(scene, tokens, doors)
+  // subindo num telhado (ou já em cima dele): as casas/prédios viram chão
+  const climb = climbCells(scene)
+  if (climb.has(key(to)) || climb.has(key(from))) blocked = new Set([...blocked].filter((k) => !climb.has(k)))
   const portalCells = new Set(scene.portals.filter(p => !p.local).map((p) => key(p.at)))
   const tokenCells = new Set(
     tokens ? Object.values(tokens).filter((t) => t.sceneId === scene.id && t.id !== tokenId).map((t) => key(t.pos)) : [],
@@ -88,7 +114,7 @@ export function pathLength(path: GridPos[]) {
 
 export function checkMove(tokens: Record<string, Token>, scene: Scene, tokenId: string, to: GridPos, doors?: Record<string, DoorState>): MoveCheck {
   if (!inBounds(to, scene)) return { ok: false, reason: 'fora do mapa' }
-  if (movementBlocks(scene, tokens, doors).has(key(to))) return { ok: false, reason: 'passagem bloqueada' }
+  if (movementBlocks(scene, tokens, doors).has(key(to)) && !climbCells(scene).has(key(to))) return { ok: false, reason: 'passagem bloqueada' }
   if (occupied(tokens, scene.id, to, tokenId)) return { ok: false, reason: 'casa ocupada' }
   const path = findPath(scene, tokens[tokenId].pos, to, tokens, tokenId, doors)
   if (!path) return { ok: false, reason: 'sem caminho até lá' }
@@ -123,7 +149,14 @@ export const metersPerCell = (scene?: Scene) => METERS_PER_CELL / actorScaleOf(s
 export const BASE_SPEED_M = 9
 export const speedOf = (t: Token) => t.speed ?? BASE_SPEED_M
 /** Metros que um caminho gasta. */
-export const pathMeters = (path: GridPos[], scene?: Scene) => Math.max(0, path.length - 1) * metersPerCell(scene)
+export const pathMeters = (path: GridPos[], scene?: Scene) => {
+  // escalar (passo da rua para o telhado) custa o dobro
+  const climb = scene ? climbCells(scene) : null
+  let steps = 0
+  for (let i = 1; i < path.length; i++)
+    steps += climb && climb.has(key(path[i])) && !climb.has(key(path[i - 1])) ? 2 : 1
+  return steps * metersPerCell(scene)
+}
 /** "4,5 m" */
 export const fmtM = (m: number) => `${Number.isInteger(m) ? m : m.toFixed(1).replace('.', ',')} m`
 

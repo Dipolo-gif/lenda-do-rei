@@ -1,4 +1,6 @@
 import type { GridPos, Portal, Scene, Side } from '../types'
+// Paredes internas das plantas HD, detectadas na própria arte (tools/walls): tapam a passagem e a visão.
+import HOUSE_WALLS from './cedro-walls.json'
 
 // Santa Vila do Cedro: as coordenadas da arte são convertidas à grade de
 // jogo. Cada bairro é um mapa próprio; não é uma miniatura clicável.
@@ -227,6 +229,11 @@ function extra(id: string, name: string, index: number, outside: Draft, entrance
   for (const wall of layout.walls ?? []) barrier(d, ...wall)
   for (const p of layout.windows ?? []) windowAt(d, p, p[1] < 40 ? 'n' : p[0] < 120 ? 'w' : 'e')
   join(outside, entrance, name, d, [128, 209], 'Sair', true)
+  const detected = index <= 3 ? (HOUSE_WALLS as Record<string, { walls: string; open: string }>)['house-' + index + '-hd'] : undefined
+  if (detected) {
+    for (const c of detected.walls.split(' ')) { d.open.delete(c); d.opaque.add(c) }
+    for (const c of detected.open.split(' ').filter(Boolean)) d.open.add(c)
+  }
   return d
 }
 

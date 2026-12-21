@@ -214,6 +214,7 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
   const rows: [string, string][] = [
     ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
     ['Dois cliques num lugar', 'o personagem vai até lá e senta (cadeira, banco, sofá…); andar levanta'],
+    ['Subir nas casas', 'arraste para cima de uma casa/prédio (ou segure WASD contra a parede); em combate, subir custa o dobro'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
     ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
     ['Combate (espadas)', 'Mestre declara: turnos por iniciativa, cada um anda até 9 m na sua vez'],

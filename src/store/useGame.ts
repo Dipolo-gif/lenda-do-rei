@@ -3,7 +3,7 @@ import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
 import { blockedCells, inBounds, key, samePos } from '../lib/grid'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
-import { walkSpeedFor, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, pathLength, pathMeters, seatSpot } from '../lib/rules'
+import { walkSpeedFor, canControl, checkMove, combatStatus, doorStatus, fmtM, freeCellNear, onRoof, pathLength, pathMeters, seatSpot } from '../lib/rules'
 import type { Area, AreaShape, ChatMessage, Combat, DiceResult, DoorState, GridPos, Scene, Seat, Token, Viewer } from '../types'
 
 // ─── Estado do cliente ───────────────────────────────────────────────
@@ -485,6 +485,7 @@ export const useGame = create<GameState>((set, get) => {
       //    caminho sozinho: pela rede vão só a casa final e o caminho.
       set((s) => ({ walks: { ...s.walks, [tokenId]: check.path }, menuTokenId: null }))
       changeToken(tokenId, token.seat ? { pos: to, seat: undefined } : { pos: to }, { walk: check.path })
+      if (onRoof(scene, to) !== onRoof(scene, token.pos)) toast(onRoof(scene, to) ? '🧗 Subiu no telhado (de lá se vê mais longe)' : '⬇️ Desceu do telhado')
       if (!check.portal) return true
       const walkMs = (pathLength(check.path) / walkSpeedFor(scene)) * 1000 + 120
 

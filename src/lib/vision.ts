@@ -71,7 +71,10 @@ export function visibleCells(scene: Scene, from: GridPos, night: boolean, doors:
   const R = scene.indoor && !scene.art ? Math.max(scene.width, scene.depth) : SIGHT * k
 
   // a linha de `from` até (x,y) passa por alguma casa que tapa a visão? (as pontas não contam)
+  // em cima de um telhado: nada tapa a visão (só o alcance e o escuro)
+  const roof = !scene.indoor && base[from.y * W + from.x] === 1
   const blockedLine = (x: number, y: number) => {
+    if (roof) return false
     const dx = x - from.x, dy = y - from.y
     const n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 2)
     for (let i = 1; i < n; i++) {

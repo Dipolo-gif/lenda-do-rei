@@ -2,7 +2,7 @@ import { fightSheetFor, sitSheetFor, walkSheetFor } from '../data/characters'
 import { key, samePos } from '../lib/grid'
 import { visibleCells } from '../lib/vision'
 import { screen2D } from '../lib/labels'
-import { actorScaleOf, canControl, checkMove, combatStatus, doorStatus, metersPerCell, pathMeters, reachableCells, walkSpeedFor, type MoveCheck } from '../lib/rules'
+import { actorScaleOf, canControl, checkMove, combatStatus, doorStatus, metersPerCell, onRoof, pathMeters, reachableCells, walkSpeedFor, type MoveCheck } from '../lib/rules'
 import { playerToken, useGame, visibleTo } from '../store/useGame'
 import type { GridPos, Scene } from '../types'
 import { ambient, drawWorld, positionOnPath, prepare, T, type Actor, type Position, type Preview } from './board.mjs'
@@ -48,6 +48,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const sitting = new Map<string, { k: string; start: number }>() // quando cada um sentou (anima a sentada)
   const mountedAt = performance.now()
   let lastTap: { t: number; x: number; y: number } | undefined
+  let keyWarned = false // aviso do combate: uma vez por tecla
+  let climbPush: { k: string; start: number } | undefined // segurando contra uma parede de fora
   let tapKey: { id: string; t: number } | undefined // Mestre: quem estava selecionado antes do clique no vazio
   let keyTarget: string | null = state().menuTokenId // Mestre: último token que ele clicou
   const initial = state()
@@ -288,7 +290,15 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const t = keyToken()
     if (!t || walks.has(t.id)) return
     const st = combatStatus(s.combat, t)
-    if (st.inCombat && (st.myTurn ? st.left < unit - 1e-6 : s.viewer.kind !== 'gm')) return
+    // combate: pelo teclado, só anda quem está na vez, e só até acabar o deslocamento
+    // (o Mestre ainda pode arrastar qualquer um com o mouse para reposicionar)
+    if (st.inCombat && (!st.myTurn || st.left < unit - 1e-6)) {
+      if (!keyWarned) {
+        keyWarned = true
+        useGame.setState({ toast: !st.myTurn ? 'Combate: não é a vez dele' : 'Combate: o movimento deste turno acabou' })
+      }
+      return
+    }
     let dx = 0, dy = 0
     for (const k of held) { const d = KEYS[k]; if (d) { dx += d[0]; dy += d[1] } }
     dx = Math.sign(dx); dy = Math.sign(dy)
@@ -297,6 +307,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (dx && dy) tries.push({ x: t.pos.x + dx, y: t.pos.y }, { x: t.pos.x, y: t.pos.y + dy }) // diagonal travada: tenta reto
     for (const to of tries) {
       if (checkMove(s.tokens, scene, t.id, to, s.viewer.kind === 'gm' ? undefined : s.doors).ok) {
+        // subir numa casa/prédio: precisa "empurrar" a parede um pouquinho (esbarrar não escala)
+        if (onRoof(scene, to) && !onRoof(scene, t.pos)) {
+          const k = key(to), now = performance.now()
+          if (climbPush?.k !== k) climbPush = { k, start: now }
+          if (now - climbPush.start < 650) break
+          climbPush = undefined
+        }
         s.moveToken(t.id, to)
         return
       }
@@ -428,7 +445,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (k.startsWith('arrow')) e.preventDefault()
     held.add(k)
   }, opts)
-  window.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()) }, opts)
+  window.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()); keyWarned = false; climbPush = undefined }, opts)
   window.addEventListener('blur', () => held.clear(), opts)
   }
   canvas.addEventListener('contextmenu',e=>e.preventDefault(),opts)
