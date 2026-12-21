@@ -1,6 +1,7 @@
 import type { GridPos, Portal, Scene, Side } from '../types'
 // Paredes internas das plantas HD, detectadas na própria arte (tools/walls): tapam a passagem e a visão.
 import HOUSE_WALLS from './cedro-walls.json'
+import { TERRAIN, lineCells } from './cedro-terrain'
 
 // Santa Vila do Cedro: as coordenadas da arte são convertidas à grade de
 // jogo. Cada bairro é um mapa próprio; não é uma miniatura clicável.
@@ -307,8 +308,56 @@ extra('cedro_armazem_academia', 'Armazém de treinamento', 6, academia, [428, 36
 
 export const CEDRO_START = nearest(cidade, [295, 435], true)
 // Materializa a grade de colisão e mantém a arte intacta.
+  // mapas de rua: tudo caminhável, menos prédios, água e cercas marcados à mão
+for (const d of maps) {
+  const { scene, open, opaque } = d
+  const t = TERRAIN[scene.id]
+  if (!t) continue
+  {
+    open.clear(); opaque.clear()
+    for (let y = 0; y < scene.depth; y++) for (let x = 0; x < scene.width; x++) open.add(x + ',' + y)
+    const box = (b: [number, number, number, number], fn: (c: string) => void) => {
+      for (let y = Math.max(0, b[1]); y <= Math.min(scene.depth - 1, b[3]); y++)
+        for (let x = Math.max(0, b[0]); x <= Math.min(scene.width - 1, b[2]); x++) fn(x + ',' + y)
+    }
+    for (const b of t.buildings) box(b, (c) => { open.delete(c); opaque.add(c) })
+    for (const b of t.water ?? []) box(b, (c) => open.delete(c))
+    for (const l of [...(t.waterLines ?? []), ...(t.fences ?? [])]) for (const [x, y] of lineCells(l)) open.delete(x + ',' + y)
+    scene.water = undefined
+    // porta marcada um pouco para dentro do prédio: abre o caminho até a rua
+    for (const p of scene.portals) {
+      open.add(k(p.at)); opaque.delete(k(p.at))
+      const prev = new Map<string, string | null>([[k(p.at), null]])
+      const q = [p.at]
+      let hit: string | null = null
+      for (let i = 0; i < q.length && !hit; i++) for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) {
+        const c = { x: q[i].x + dx, y: q[i].y + dy }
+        if (c.x < 0 || c.y < 0 || c.x >= scene.width || c.y >= scene.depth || prev.has(k(c))) continue
+        prev.set(k(c), k(q[i]))
+        if (open.has(k(c))) { hit = k(c); break }
+        q.push(c)
+      }
+      for (let c = hit; c; c = prev.get(c) ?? null) { open.add(c); opaque.delete(c) }
+    }
+  }
+}
+// quem chega num mapa de rua não pode aparecer dentro de um prédio
+const byId = new Map(maps.map((d) => [d.scene.id, d]))
+for (const d of maps) for (const p of d.scene.portals) {
+  const t = byId.get(p.targetScene)
+  if (!t || !TERRAIN[p.targetScene] || t.open.has(k(p.spawn))) continue
+  const doors = new Set(t.scene.portals.map((q) => k(q.at)))
+  search: for (let r = 1; r < 12; r++)
+    for (let y = p.spawn.y - r; y <= p.spawn.y + r; y++) for (let x = p.spawn.x - r; x <= p.spawn.x + r; x++) {
+      const c = { x, y }
+      if (Math.max(Math.abs(x - p.spawn.x), Math.abs(y - p.spawn.y)) !== r || !t.open.has(k(c)) || doors.has(k(c))) continue
+      p.spawn = c
+      break search
+    }
+}
 export const CEDRO_SCENES: Scene[] = maps.map(d => {
   const { scene, open, opaque } = d
+
   // Encontros de duas paredes nunca podem fechar o vão de uma porta.
   for (const p of scene.portals) {
     open.add(k(p.at))
