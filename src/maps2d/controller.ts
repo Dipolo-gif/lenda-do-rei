@@ -1,3 +1,4 @@
+import { walkSheetFor } from '../data/characters'
 import { samePos } from '../lib/grid'
 import { screen2D } from '../lib/labels'
 import { canControl, checkMove, WALK_SPEED } from '../lib/rules'
@@ -9,6 +10,9 @@ type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; r
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
 const state = useGame.getState
+type Dir = 'down' | 'left' | 'right' | 'up'
+const dirOf = (p: Position): Dir =>
+  Math.abs(p.dy ?? 0) > Math.abs(p.dx ?? 0) ? ((p.dy ?? 0) > 0 ? 'down' : 'up') : (p.dx ?? 0) < 0 ? 'left' : 'right'
 const KEYS: Record<string, [number, number]> = {
   w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0],
   arrowup: [0, -1], arrowleft: [-1, 0], arrowdown: [0, 1], arrowright: [1, 0],
@@ -21,7 +25,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const walks = new Map<string, { path: GridPos[]; start: number }>()
   const portraits = new Map<string, HTMLImageElement>()
   const pointers = new Map<number, GridPos>()
-  const facing = new Map<string, boolean>() // para que lado cada boneco olhava quando parou
+  const facing = new Map<string, { left?: boolean; dir: Dir }>() // para onde cada boneco olhava quando parou
+  const sheets = new Map<string, HTMLImageElement>() // folhas de caminhada (4 direções)
   const held = new Set<string>() // teclas de andar seguradas (WASD / setas)
   let keyTarget: string | null = state().menuTokenId // Mestre: último token que ele clicou
   const initial = state()
@@ -106,8 +111,12 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         const a = ambient(token, time)
         pos = { ...pos, x: pos.x + a.dx, y: pos.y + a.dy, moving: a.moving, left: a.left, stroll: a.stroll }
       }
-      if (pos.moving && !pos.stroll && pos.left !== undefined) facing.set(token.id, pos.left)
-      else if (pos.left === undefined && facing.has(token.id)) pos = { ...pos, left: facing.get(token.id) }
+      const was = facing.get(token.id)
+      if (pos.moving && !pos.stroll) {
+        const dir = dirOf(pos)
+        facing.set(token.id, { left: pos.left ?? was?.left, dir })
+        pos = { ...pos, dir, left: pos.left ?? was?.left }
+      } else if (was) pos = { ...pos, dir: was.dir, left: pos.left ?? was.left }
       if (walk && token.id === owner?.id && !gesture) {
         const p = screen(pos)
         if (p.x < 80 || p.x > width-80 || p.y < 105 || p.y > height-80) {
@@ -122,7 +131,14 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         portrait.src = token.image
         portraits.set(token.id, portrait)
       }
-      actors.push({ token, pos, portrait })
+      const sheetUrl = walkSheetFor(token.image)
+      let sheet = sheetUrl ? sheets.get(sheetUrl) : undefined
+      if (sheetUrl && !sheet) {
+        sheet = new Image()
+        sheet.src = sheetUrl
+        sheets.set(sheetUrl, sheet)
+      }
+      actors.push({ token, pos, portrait, sheet })
     }
     stepWithKeys()
     screen2D.clear()
@@ -171,7 +187,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
         return
       }
     }
-    if (dx) facing.set(t.id, dx < 0) // bateu na parede: pelo menos vira para o lado
+    // bateu na parede: pelo menos vira para o lado
+    facing.set(t.id, { left: dx ? dx < 0 : facing.get(t.id)?.left, dir: dirOf({ x: 0, y: 0, dx, dy }) })
   }
   const hit = (point: GridPos) => actors.slice().reverse().find(a => {
     const p = screen(a.pos)

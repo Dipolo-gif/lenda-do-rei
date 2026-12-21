@@ -3,8 +3,8 @@ import type { MoveCheck } from '../lib/rules'
 import type { useGame } from '../store/useGame'
 
 export const T: number
-export type Position = GridPos & { moving?: boolean; left?: boolean; dx?: number; dy?: number; stroll?: boolean }
-export type Actor = { token: Token; pos: Position; portrait?: HTMLImageElement }
+export type Position = GridPos & { moving?: boolean; left?: boolean; dx?: number; dy?: number; stroll?: boolean; dir?: 'down' | 'left' | 'right' | 'up' }
+export type Actor = { token: Token; pos: Position; portrait?: HTMLImageElement; sheet?: HTMLImageElement }
 export type Preview = { id: string; to: GridPos; check: MoveCheck }
 export function ambient(token: Token, time: number): { dx: number; dy: number; moving?: boolean; left?: boolean; stroll?: boolean }
 export function positionOnPath(path: GridPos[], elapsed: number, speed: number): Position

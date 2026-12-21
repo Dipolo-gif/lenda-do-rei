@@ -3,6 +3,18 @@ import {TILE as T,paintScene,sprite,ellipse} from './scenery.mjs'
 // Escala (igual a src/lib/scale.ts): 1 casa = 48 px = 1,5 m → pessoa de 2 m = 64 px.
 const PERSON=64, PERSON_W=54
 const NPC_BOX=Math.round(PERSON*128/124) // os bonecos da folha ocupam 124 dos 128 px
+// folhas de caminhada das personagens: quadros 128×160, corpo com 148 px, pés a 4 px do fundo
+const SHEET_W=128, SHEET_H=160, SHEET_BODY=148, SHEET_FOOT=4
+
+/** Brilhos dourados de quando o personagem chega por um portal. */
+function sparkles(c,x,y,age,seed,hidden){
+  for(let i=0;i<7;i++){
+    const a=i/7*Math.PI*2+seed*6, r=10+age*.04
+    c.globalAlpha=(1-age/900)*(hidden?.62:1)
+    c.fillStyle=i%2?'#fff3a6':'#ffd35a'
+    c.fillRect(x+Math.cos(a)*r-1.5,y-22+Math.sin(a)*r*.7-age*.015-1.5,3,3)
+  }
+}
 
 const same=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y
 const xy=p=>[(p.x+.5)*T,(p.y+.5)*T]
@@ -135,7 +147,8 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     c.fillRect(drag.to.x*T,drag.to.y*T,T,T)
     for(const p of drag.check.path??[])ellipse(c,...xy(p),3,3,'#fff4c6')
   }
-  for(const {token:t,pos,portrait} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
+  for(const {token:t,pos,portrait,sheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
+    const walkSheet=sheet?.naturalWidth?sheet:null
     const [x,y]=xy(pos)
     const selected=state.menuTokenId===t.id||drag?.id===t.id||same(t.pos,hover)
     const seed=seedOf(t.id)
@@ -144,7 +157,9 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     const step=time*pace+seed*7
     const swing=Math.sin(step)
     let hop=0,tilt=0,sx=1,sy=1
-    if(pos.moving){
+    if(pos.moving&&walkSheet){
+      hop=1.2*Math.abs(swing) // a folha já tem a passada desenhada
+    }else if(pos.moving){
       hop=(pos.stroll?1.6:4)*Math.abs(swing)
       tilt=(pos.stroll?.05:.1)*swing
       const land=1-Math.min(1,Math.abs(swing)*3) // perto de 1 quando o pé toca o chão
@@ -183,6 +198,19 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
     }
     c.save();c.translate(x,y+18-hop)
     c.rotate(tilt)
+    if(walkSheet){
+      // folha 4×4: linha = direção, coluna = quadro da passada (parado: em pé, quadro 2)
+      const row=({down:0,left:1,right:2,up:3})[pos.dir||'down']
+      const turn=((step%(2*Math.PI))+2*Math.PI)%(2*Math.PI)
+      const col=pos.moving?Math.floor(turn/(2*Math.PI)*4)%4:1
+      const h=SHEET_H*PERSON/SHEET_BODY, w=SHEET_W*h/SHEET_H
+      c.scale(sx,sy)
+      c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
+      c.restore()
+      if(age<900)sparkles(c,x,y,age,seed,t.hidden)
+      c.restore()
+      continue
+    }
     c.scale(pos.left?-sx:sx,sy)
     const gait={moving:pos.moving,stroll:pos.stroll,swing,vertical:Math.abs(pos.dy??0)>Math.abs(pos.dx??1)}
     if(t.image&&portrait?.naturalWidth){
@@ -194,15 +222,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag){
       figure(c,img,(id%4)*128,(id>>2)*128,128,128,NPC_BOX,NPC_BOX,gait)
     }
     c.restore()
-    // brilhos da comemoração
-    if(age<900){
-      for(let i=0;i<7;i++){
-        const a=i/7*Math.PI*2+seed*6, r=10+age*.04
-        c.globalAlpha=(1-age/900)*(t.hidden?.62:1)
-        c.fillStyle=i%2?'#fff3a6':'#ffd35a'
-        c.fillRect(x+Math.cos(a)*r-1.5,y-22+Math.sin(a)*r*.7-age*.015-1.5,3,3)
-      }
-    }
+    if(age<900)sparkles(c,x,y,age,seed,t.hidden)
     c.restore()
   }
   const ruler=state.ruler
