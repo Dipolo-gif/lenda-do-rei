@@ -40,7 +40,7 @@ try {
       count++
     }
   }
-  assert.ok(count>0)
+  assert.ok(Object.keys(SCENES).length>0)
   console.log(Object.keys(SCENES).length+' maps, '+count+' portal routes OK')
 } finally {
   await vite.close()

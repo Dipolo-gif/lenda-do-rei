@@ -62,7 +62,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const fit = Math.min((width-(w < 700 ? 8 : 70))/(scene.width+1), (height-115)/(scene.depth+2))
     scale = clamp(fit, scene.indoor ? 26 : 44, scene.indoor ? 108 : 76)
     const middle = { x: (scene.width-1)/2, y: (scene.depth-1)/2 }
-    const start = owner?.pos ?? (scene.id === 'mapa_capital' ? { x: 24, y: 32 } : middle)
+    const start = owner?.pos ?? middle
     const active = owner && state().tokens[owner.id]
     center(scene.indoor && scale <= fit ? middle : active?.pos ?? start)
     if (scene.indoor && scale <= fit) top += scale*.5 + (w >= 700 ? 25 : 0)

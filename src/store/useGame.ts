@@ -1,6 +1,5 @@
 import { create } from 'zustand'
-import { CAPITAL_ID } from '../data/capital'
-import { INITIAL_TOKENS, SCENES, START_SCENE } from '../data/scenes'
+import { INITIAL_TOKENS, SCENES, START_POS, START_SCENE } from '../data/scenes'
 import { describe, rollFormula } from '../lib/dice'
 import { getSync, setSync } from '../online/syncRef'
 import { WALK_SPEED, canControl, checkMove, freeCellNear, pathLength } from '../lib/rules'
@@ -156,13 +155,15 @@ export const useGame = create<GameState>((set, get) => {
       // o personagem da biblioteca vira (ou atualiza) um token na mesa
       const id = `pc_${character.id}`
       const tokens = get().tokens
-      const existing = tokens[id]
-      const base = existing ?? {
+      const found = tokens[id]
+      // personagem num mapa que não existe mais → volta para o mapa inicial
+      const existing = found && get().scenes[found.sceneId] ? found : undefined
+      const base = {
         id,
         model: 'knight' as const,
-        sceneId: CAPITAL_ID,
-        pos: freeCellNear(tokens, SCENES[CAPITAL_ID], { x: 24, y: 33 }, id),
         conditions: [],
+        ...existing,
+        ...(existing ? {} : { sceneId: START_SCENE, pos: freeCellNear(tokens, SCENES[START_SCENE], START_POS, id) }),
       }
       const hp = existing?.hp ? { cur: Math.min(existing.hp.cur, character.hpMax), max: character.hpMax } : { cur: character.hpMax, max: character.hpMax }
       changeToken(id, { ...base, ownerId: user.id, name: character.name, color: character.color, image: character.image, hp })

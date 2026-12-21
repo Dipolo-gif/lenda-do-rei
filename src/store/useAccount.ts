@@ -125,7 +125,7 @@ function demoCampaigns(): Campaign[] {
     {
       id: 'demo-valdoria',
       name: 'As Crônicas de Cuthullus',
-      description: 'A capital, a Vila de Pedraforte e seus segredos. Você é o Mestre.',
+      description: 'Campanha de exemplo. Você é o Mestre.',
       code: 'VALD-2026',
       cover: 0,
       role: 'gm',
@@ -135,7 +135,7 @@ function demoCampaigns(): Campaign[] {
     },
     {
       id: 'demo-pedraforte',
-      name: 'A Sombra de Pedraforte',
+      name: 'Mesa de teste',
       description: 'Mesa de um amigo. Você entra como jogador.',
       code: 'PEDR-7K2Q',
       cover: 1,
