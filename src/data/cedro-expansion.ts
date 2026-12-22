@@ -7239,10 +7239,7 @@ export const EXPANSION_LINKS: Link[] = [
   {
     "from": "cedro_centro",
     "to": "cedro_distrito-norte",
-    "at": [
-      245,
-      134
-    ],
+    "at": [146, 11],
     "entry": [
       352,
       499
@@ -7374,10 +7371,7 @@ export const EXPANSION_LINKS: Link[] = [
   {
     "from": "cedro_mata",
     "to": "cedro_mina",
-    "at": [
-      465,
-      41
-    ],
+    "at": [316, 18],
     "entry": [
       369,
       501
@@ -7434,10 +7428,7 @@ export const EXPANSION_LINKS: Link[] = [
   {
     "from": "cedro_mata",
     "to": "cedro_acampamento",
-    "at": [
-      672,
-      393
-    ],
+    "at": [757, 331],
     "entry": [
       383,
       501

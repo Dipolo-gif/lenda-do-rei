@@ -319,6 +319,7 @@ extra('cedro_armazem_academia', 'Armazém de treinamento', 6, academia, [428, 36
 // máscara individual de piso/obstáculos e suas próprias portas e saídas.
 for (const area of EXPANSION_AREAS) {
   const d = map(area.id, area.name, area.id, area.grid[0], area.grid[1], area.indoor)
+  d.plan = area.id
   if (!d.scene.art) throw Error('Arte ausente: ' + area.id)
   d.scene.art.url = import.meta.env.BASE_URL + 'cedro/expansion/' + area.id.replace(/^cedro_/, '') + '.webp'
   d.scene.art.pixels = area.pixels
@@ -361,6 +362,11 @@ for (const link of EXPANSION_LINKS) {
   const from = maps.find(d => d.scene.id === link.from)
   const to = maps.find(d => d.scene.id === link.to)
   if (!from || !to) throw Error('Destino de expansão inexistente: ' + link.to)
+  // mapa de rua marcado à mão (tudo caminhável depois): a saída fica exatamente onde foi pedida
+  if (TERRAIN[link.from]) {
+    const c = cell(from, link.at)
+    for (let y = c.y - 1; y <= c.y + 1; y++) for (let x = c.x - 1; x <= c.x + 1; x++) from.open.add(k({ x, y }))
+  }
   join(from, link.at, link.label, to, link.entry, link.back, link.door)
 }
 
@@ -378,8 +384,9 @@ for (const d of maps) {
       for (let x = Math.max(0, b[0]); x <= Math.min(scene.width - 1, b[2]); x++) out.push(x + ',' + y)
     return out
   }
+  // libera móveis marcados grandes demais — nunca parede (parede é o que tapa a visão)
+  for (const b of plan.open ?? []) for (const c of cells(b)) if (!opaque.has(c)) open.add(c)
   for (const b of plan.solid ?? []) for (const c of cells(b)) open.delete(c)
-  for (const b of plan.open ?? []) for (const c of cells(b)) { open.add(c); opaque.delete(c) }
   for (const b of plan.wallBoxes ?? []) for (const c of cells(b)) { open.delete(c); opaque.add(c) }
   for (const l of plan.walls ?? []) for (const [x, y] of lineCells(l)) {
     if (x < 0 || y < 0 || x >= scene.width || y >= scene.depth) continue
@@ -427,6 +434,7 @@ for (const d of maps) {
     scene.buildings = t.buildings
     for (const b of t.water ?? []) box(b, (c) => open.delete(c))
     for (const l of [...(t.waterLines ?? []), ...(t.fences ?? [])]) for (const [x, y] of lineCells(l)) open.delete(x + ',' + y)
+    for (const c of t.hedges?.split(' ') ?? []) if (c) { open.delete(c); opaque.add(c) }
     scene.water = undefined
     // porta marcada um pouco para dentro do prédio: abre o caminho até a rua
     for (const p of scene.portals) {
