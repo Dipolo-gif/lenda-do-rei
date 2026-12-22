@@ -3,6 +3,7 @@ import type { GridPos, Portal, Scene, Side } from '../types'
 import HOUSE_WALLS from './cedro-walls.json'
 import { TERRAIN, lineCells } from './cedro-terrain'
 import { INTERIORS } from './cedro-interiors'
+import { EXPANSION_AREAS, EXPANSION_LINKS } from './cedro-expansion'
 
 // Santa Vila do Cedro: as coordenadas da arte são convertidas à grade de
 // jogo. Cada bairro é um mapa próprio; não é uma miniatura clicável.
@@ -314,6 +315,55 @@ extra('cedro_ginasio', 'Ginásio e equipamentos', 6, academia, [488, 200])
 extra('cedro_garagem_academia', 'Garagem da academia', 5, academia, [112, 313])
 extra('cedro_armazem_academia', 'Armazém de treinamento', 6, academia, [428, 365])
 
+// Cada nova área tem uma imagem original inteira em alta definição, uma
+// máscara individual de piso/obstáculos e suas próprias portas e saídas.
+for (const area of EXPANSION_AREAS) {
+  const d = map(area.id, area.name, area.id, area.grid[0], area.grid[1], area.indoor)
+  if (!d.scene.art) throw Error('Arte ausente: ' + area.id)
+  d.scene.art.url = import.meta.env.BASE_URL + 'cedro/expansion/' + area.id.replace(/^cedro_/, '') + '.webp'
+  d.scene.art.pixels = area.pixels
+  d.scene.art.actorScale = area.scale
+  floor(d, ...area.floors)
+  for (const p of area.paths ?? []) trail(d, p.line, p.radius)
+  for (const r of area.walls ?? []) {
+    const a = cell(d, [r[0], r[1]]), b = cell(d, [r[2], r[3]])
+    for (let y = a.y; y <= b.y; y++) for (let x = a.x; x <= b.x; x++) {
+      d.open.delete(k({ x, y }))
+    }
+  }
+  for (let y = 0; y < d.scene.depth; y++) for (let x = 0; x < d.scene.width; x++) {
+    if (!d.open.has(k({ x, y }))) d.opaque.add(k({ x, y }))
+  }
+  solid(d, ...(area.furniture ?? []))
+  for (const r of area.clear ?? []) {
+    floor(d, r)
+    const a = cell(d, [r[0], r[1]]), b = cell(d, [r[2], r[3]])
+    for (let y = a.y; y <= b.y; y++) for (let x = a.x; x <= b.x; x++) d.opaque.delete(k({ x, y }))
+  }
+  // Passagem com uma única célula de largura: fechar a porta impede cruzar
+  // o vão, inclusive com a parede da imagem ocupando várias células.
+  for (const door of area.doors ?? []) {
+    const a = cell(d, door.from), b = cell(d, door.to)
+    if (a.x !== b.x && a.y !== b.y) throw Error('Porta diagonal: ' + area.id)
+    const len = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))
+    for (let i = 0; i <= len; i++) {
+      const p = { x: a.x + Math.sign(b.x - a.x) * i, y: a.y + Math.sign(b.y - a.y) * i }
+      d.open.add(k(p)); d.opaque.delete(k(p))
+    }
+    const p = { x: Math.floor((a.x + b.x) / 2), y: Math.floor((a.y + b.y) / 2) }
+    const id = d.scene.id + '_porta_' + d.scene.portals.length
+    d.scene.portals.push({ id, at: p, label: door.label, targetScene: d.scene.id, spawn: p, local: true })
+  }
+  for (const p of area.windows ?? []) windowAt(d, p.at, p.side)
+  for (const p of area.lights ?? []) light(d, p)
+}
+for (const link of EXPANSION_LINKS) {
+  const from = maps.find(d => d.scene.id === link.from)
+  const to = maps.find(d => d.scene.id === link.to)
+  if (!from || !to) throw Error('Destino de expansão inexistente: ' + link.to)
+  join(from, link.at, link.label, to, link.entry, link.back, link.door)
+}
+
 export const CEDRO_START = nearest(cidade, [295, 435], true)
 // Materializa a grade de colisão e mantém a arte intacta.
   // mapas de rua: tudo caminhável, menos prédios, água e cercas marcados à mão
@@ -426,3 +476,4 @@ export const CEDRO_SCENES: Scene[] = maps.map(d => {
     if (!open.has(k({ x, y }))) scene.blocked.push({ x, y })
   return scene
 })
+
