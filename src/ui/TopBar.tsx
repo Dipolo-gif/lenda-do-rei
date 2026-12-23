@@ -1,4 +1,4 @@
-import { ChevronDown, Crown, LogOut, MapPin } from 'lucide-react'
+import { ChevronDown, CircleHelp, Crown, LogOut, MapPin, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { playerToken, useGame, useViewSceneId, whoAmI } from '../store/useGame'
 import { useShallow } from 'zustand/react/shallow'
@@ -20,7 +20,7 @@ export function TopBar() {
 /** Tokens de jogadores (o seu primeiro). */
 function useParty(): Token[] {
   const viewer = useGame((s) => s.viewer)
-  const list = useGame(useShallow((s) => Object.values(s.tokens).filter((t) => t.ownerId)))
+  const list = useGame(useShallow((s) => Object.values(s.tokens).filter((t) => t.ownerId && !t.prop)))
   const mine = viewer.kind === 'player' ? viewer.playerId : ''
   return [...list].sort((a, b) => Number(b.ownerId === mine) - Number(a.ownerId === mine))
 }
@@ -154,6 +154,26 @@ function Me() {
           </button>
           )}
           <div className="my-1.5 h-px bg-white/10" />
+          {viewer.kind === 'player' && (
+            <button
+              onClick={() => {
+                useGame.setState({ panel: 'add' })
+                setOpen(false)
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-white/70 hover:bg-white/5"
+            >
+              <UserRound size={15} /> Trocar personagem
+            </button>
+          )}
+          <button
+            onClick={() => {
+              useGame.setState({ panel: 'help' })
+              setOpen(false)
+            }}
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-white/70 hover:bg-white/5"
+          >
+            <CircleHelp size={15} /> Como jogar
+          </button>
           <button
             onClick={leave}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-white/70 hover:bg-white/5"

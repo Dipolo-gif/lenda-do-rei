@@ -12,12 +12,12 @@ import {
   Sparkles,
   Sun,
   Swords,
-  UserPlus,
+  Images,
   X,
 } from 'lucide-react'
 import { useEffect } from 'react'
 import { useGame, type Tool } from '../store/useGame'
-import { AddTokenPanel } from './AddTokenPanel'
+import { Library } from './Library'
 import { AreaPanel } from './AreaPanel'
 import { Portrait, Sheet, useIsMobile } from './common'
 
@@ -45,10 +45,10 @@ export function Toolbar() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input, textarea')) return
+      if ((e.target as HTMLElement)?.closest?.('input, textarea')) return
       const k = e.key.toLowerCase()
       const map: Record<string, Tool> = { v: 'move', r: 'ruler', p: 'ping' }
-      if (map[k]) setTool(map[k])
+      if (map[k] && useGame.getState().viewer.kind === 'gm') setTool(map[k])
       if (k === 'escape') {
         useGame.setState({ menuTokenId: null, panel: 'none', ruler: null, placing: null })
         setTool('move')
@@ -72,9 +72,11 @@ export function Toolbar() {
 
   return (
     <>
+      {/* jogador: tela limpa (andar, dados/chat, ficha). As ferramentas ficam com o Mestre. */}
+      {gm && (
       <div
         className={`panel pointer-events-auto absolute flex gap-0.5 p-1 ${
-          mobile ? 'bottom-3 left-3 flex-row items-center' : 'top-1/2 left-3 -translate-y-1/2 flex-col items-center'
+          mobile ? 'scroll-thin bottom-3 left-3 max-w-[calc(100vw-96px)] flex-row items-center overflow-x-auto' : 'top-1/2 left-3 -translate-y-1/2 flex-col items-center'
         }`}
       >
         <T id="move" icon={<MousePointer2 size={20} />} tip="Mover (V)" />
@@ -84,7 +86,7 @@ export function Toolbar() {
         {gm && (
           <>
             <Sep />
-            <B on={panel === 'add'} icon={<UserPlus size={19} />} tip="Adicionar personagem" onClick={() => setPanel('add')} />
+            <B on={panel === 'add'} icon={<Images size={19} />} tip="Acervo: personagens, objetos e imagens" onClick={() => setPanel('add')} />
             <B
               on={!!combat}
               icon={<Swords size={19} />}
@@ -113,10 +115,11 @@ export function Toolbar() {
           </>
         )}
       </div>
+      )}
       {panel === 'scenes' && gm && <ScenesPanel mobile={mobile} />}
-      {panel === 'add' && gm && <AddTokenPanel mobile={mobile} />}
+      {panel === 'add' && <Library mode="table" onClose={() => useGame.setState({ panel: 'none' })} />}
       <AreaPanel />
-      {panel === 'help' && <HelpPanel mobile={mobile} />}
+      {panel === 'help' && <HelpPanel mobile={mobile} gm={gm} />}
       <ToolHint />
     </>
   )
@@ -126,10 +129,10 @@ export function Toolbar() {
 function ToolHint() {
   const tool = useGame((s) => s.tool)
   const placing = useGame((s) => s.placing)
-  if (placing)
+  if (placing?.length)
     return (
       <div className="panel anim-rise pointer-events-auto absolute top-[92px] left-1/2 flex -translate-x-1/2 items-center gap-2 px-3 py-1.5 text-xs text-gold-soft lg:top-[70px]">
-        Clique no mapa onde quer colocar <b>{placing.name}</b>
+        Clique no mapa onde quer colocar <b>{placing.length === 1 ? placing[0].name : `${placing.length} itens`}</b>
         <button className="text-white/60 underline" onClick={() => useGame.setState({ placing: null })}>
           cancelar (Esc)
         </button>
@@ -209,14 +212,15 @@ function ScenesPanel({ mobile }: { mobile: boolean }) {
   )
 }
 
-function HelpPanel({ mobile }: { mobile: boolean }) {
+function HelpPanel({ mobile, gm }: { mobile: boolean; gm: boolean }) {
   const close = () => useGame.setState({ panel: 'none' })
   const rows: [string, string][] = [
-    ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado)'],
+    ['W A S D / setas', 'anda com o seu personagem (Mestre: com o token selecionado). No celular: as setas na tela'],
     ['Dois cliques num lugar', 'o personagem vai até lá e senta (cadeira, banco, sofá…); andar levanta'],
     ['Subir nas casas', 'arraste para cima de uma casa/prédio (ou segure WASD contra a parede); em combate, subir custa o dobro'],
     ['Arrastar seu token', 'mostra o caminho; soltar faz ele andar'],
-    ['Adicionar personagem', 'Mestre: escolha e clique no mapa para colocar'],
+    ['Acervo (imagens)', 'Mestre: arraste um personagem/objeto para o mapa; Imagens: “Mostrar” abre na tela dos jogadores'],
+    ['Menu do token', 'Mestre: esconder, travar, duplicar, tamanho, dono, trocar imagem, apagar'],
     ['Combate (espadas)', 'Mestre declara: turnos por iniciativa, cada um anda até 9 m na sua vez'],
     ['Janela / porta', 'dentro de casa, chegue perto para espiar o lado de fora'],
     ['Visão (olho)', 'Mestre liga/desliga: cada jogador só vê o que o personagem enxerga'],
@@ -230,9 +234,10 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
     ['/r 1d20+5 no chat', 'rola dados'],
     ['Esc', 'fecha menus'],
   ]
+  const gmOnly = ['Acervo (imagens)', 'Menu do token', 'Combate (espadas)', 'Visão (olho)', 'Portas', 'V / R / P', 'Áreas (formas)']
   const body = (
     <div className="grid gap-1.5 p-4 text-sm">
-      {rows.map(([k, v]) => (
+      {rows.filter(([k]) => gm || !gmOnly.includes(k)).map(([k, v]) => (
         <div key={k} className="flex gap-3">
           <span className="w-40 shrink-0 font-semibold text-gold-soft">{k}</span>
           <span className="text-white/70">{v}</span>
@@ -247,7 +252,7 @@ function HelpPanel({ mobile }: { mobile: boolean }) {
       </Sheet>
     )
   return (
-    <div className="panel anim-rise pointer-events-auto absolute top-1/2 left-[72px] w-[420px] -translate-y-1/2">
+    <div className={`panel anim-rise pointer-events-auto absolute top-1/2 w-[420px] -translate-y-1/2 ${gm ? 'left-[72px]' : 'left-3'}`}>
       <div className="flex items-center justify-between px-4 pt-3">
         <span className="title text-base font-bold text-gold-soft">Como jogar</span>
         <button className="icon-btn h-8 w-8" onClick={close} aria-label="Fechar">

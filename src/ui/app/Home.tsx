@@ -3,15 +3,15 @@ import { useState } from 'react'
 import { COVERS, type Campaign, type Character, authError, useAccount } from '../../store/useAccount'
 import { MembersSheet } from './MembersSheet'
 import { ONLINE, SEPARATE_TAB, openSeparateTab } from '../../online/firebase'
-import { CharacterEditor } from './CharacterEditor'
+import { Library } from '../Library'
 
-/** Painel inicial (depois do login): Campanhas e Personagens. */
+/** Painel inicial (depois do login): Campanhas e Acervo (personagens, objetos e imagens). */
 export function Home({ onPlay }: { onPlay: (c: Campaign) => void }) {
   const profile = useAccount((s) => s.profile)!
-  const [tab, setTab] = useState<'campanhas' | 'personagens'>('campanhas')
+  const [tab, setTab] = useState<'campanhas' | 'acervo'>('campanhas')
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pt-4 pb-10 sm:px-6">
+    <div className={`mx-auto w-full px-4 pt-4 pb-10 sm:px-6 ${tab === 'acervo' ? 'max-w-7xl' : 'max-w-5xl'}`}>
       {/* cabeçalho */}
       <header className="flex items-center gap-3">
         <span className="title text-2xl font-bold text-gold-soft">Cuthullus</span>
@@ -23,10 +23,10 @@ export function Home({ onPlay }: { onPlay: (c: Campaign) => void }) {
       <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-sm text-white/50">Olá, {profile.name.split(' ')[0]}</div>
-          <h1 className="title text-3xl font-bold">{tab === 'campanhas' ? 'Suas campanhas' : 'Seus personagens'}</h1>
+          <h1 className="title text-3xl font-bold">{tab === 'campanhas' ? 'Suas campanhas' : 'Seu acervo'}</h1>
         </div>
         <div className="flex rounded-xl bg-black/30 p-1 ring-1 ring-white/8" role="tablist">
-          {(['campanhas', 'personagens'] as const).map((t) => (
+          {(['campanhas', 'acervo'] as const).map((t) => (
             <button
               key={t}
               role="tab"
@@ -42,7 +42,7 @@ export function Home({ onPlay }: { onPlay: (c: Campaign) => void }) {
         </div>
       </div>
 
-      <div className="mt-5">{tab === 'campanhas' ? <Campaigns onPlay={onPlay} /> : <Characters />}</div>
+      <div className="mt-5">{tab === 'campanhas' ? <Campaigns onPlay={onPlay} /> : <Library mode="page" />}</div>
     </div>
   )
 }
@@ -290,35 +290,6 @@ function NewCampaign({ onClose, onCreated }: { onClose: () => void; onCreated: (
         </button>
       </form>
     </div>
-  )
-}
-
-// ─── Personagens ─────────────────────────────────────────────────────
-
-function Characters() {
-  const characters = useAccount((s) => s.characters)
-  const [editing, setEditing] = useState<Character | 'new' | null>(null)
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        <button
-          onClick={() => setEditing('new')}
-          className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-gold/35 text-gold-soft/80 transition hover:border-gold/70 hover:bg-gold/5"
-        >
-          <Plus size={28} />
-          <span className="text-sm font-semibold">Novo personagem</span>
-        </button>
-        {characters.map((ch) => (
-          <CharacterCard key={ch.id} ch={ch} onClick={() => setEditing(ch)} />
-        ))}
-      </div>
-      {characters.length === 0 && (
-        <p className="mt-4 text-sm text-white/45">
-          Crie seu primeiro personagem com uma imagem de corpo inteiro (fundo transparente). Ele vira o standee no mapa.
-        </p>
-      )}
-      {editing && <CharacterEditor initial={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
-    </>
   )
 }
 

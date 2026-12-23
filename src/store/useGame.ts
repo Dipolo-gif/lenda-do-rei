@@ -14,7 +14,9 @@ const FADE_MS = 320
 
 export type Tool = 'move' | 'ruler' | 'ping' | 'area'
 /** O que o Mestre escolheu para colocar no mapa. */
-export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string }
+export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string; size?: number; prop?: boolean }
+/** Imagem que o Mestre mostrou (abre grande na tela). */
+export type Handout = { id: string; image: string; title: string; from: string }
 export type Ping = { id: number; sceneId: string; x: number; z: number; color: string; t: number }
 export type Ruler = { sceneId: string; from: GridPos; to: GridPos } | null
 
@@ -46,8 +48,9 @@ type GameState = {
   ruler: Ruler
   pings: Ping[]
   menuTokenId: string | null // token com o menu aberto
-  placing: NewToken | null // Mestre escolheu um personagem e vai clicar no mapa para colocar
-  panel: 'none' | 'scenes' | 'help' | 'add' // painéis da barra de ferramentas
+  placing: NewToken[] | null // Mestre escolheu personagens/objetos e vai clicar no mapa para colocar
+  panel: 'none' | 'scenes' | 'help' | 'add' // painéis da barra de ferramentas ('add' = acervo)
+  handout: Handout | null // imagem mostrada pelo Mestre, aberta agora
   chatOpen: boolean
   messages: ChatMessage[]
   lastRoll: { id: string; who: string; color: string; roll: DiceResult } | null // resultado grande na tela
@@ -72,10 +75,16 @@ type GameState = {
   setPanel: (p: GameState['panel']) => void
   setChatOpen: (open: boolean) => void
   updateToken: (id: string, patch: Partial<Token>) => void
-  /** Mestre: escolhe um personagem para colocar (o próximo clique no mapa coloca) */
-  startPlacing: (t: NewToken | null) => void
-  /** coloca o personagem escolhido nesta casa (ou na mais perto livre) */
+  /** Mestre: escolhe o que colocar (o próximo clique no mapa coloca tudo junto) */
+  startPlacing: (t: NewToken[] | null) => void
+  /** coloca o que foi escolhido nesta casa (ou nas mais perto livres) */
   placeAt: (sceneId: string, pos: GridPos) => void
+  /** Mestre: cria uma cópia do token do lado dele */
+  duplicateToken: (id: string) => void
+  /** Mestre: mostra uma imagem grande para todos ('all') ou para um jogador */
+  showImage: (image: string, title: string, to: { id: string; name: string } | 'all') => void
+  /** Jogador: troca o próprio personagem por outro do acervo (mesmo lugar no mapa) */
+  playAs: (c: { id: string; name: string; color: string; image?: string; hpMax: number }) => void
   /** Mestre: tira um token do mapa */
   removeToken: (id: string) => void
   /** Mestre: declara combate na cena que está vendo (rola iniciativa de todos) */
@@ -104,7 +113,9 @@ const newId = () => `m${Date.now().toString(36)}${(msgSeq++).toString(36)}`
 
 /** Token do jogador (cada jogador controla o token em que ele é o dono). */
 export function playerToken(tokens: Record<string, Token>, playerId: string) {
-  return Object.values(tokens).find((t) => t.ownerId === playerId)
+  // o personagem com que ele entrou na mesa vem primeiro; depois, outros que o Mestre deu a ele
+  const mine = Object.values(tokens).filter((t) => t.ownerId === playerId)
+  return mine.find((t) => t.id.startsWith('pc_')) ?? mine.sort((a, b) => a.id.localeCompare(b.id))[0]
 }
 
 /** Nome e cor de quem está usando esta tela. */
@@ -176,6 +187,7 @@ export const useGame = create<GameState>((set, get) => {
     menuTokenId: null,
     panel: 'none',
     placing: null,
+    handout: null,
     chatOpen: typeof window !== 'undefined' && window.innerWidth >= 1100,
     messages: [
       { id: 'boas-vindas', time: Date.now(), who: 'Mesa', color: '#d9b45a', kind: 'system', text: 'Bem-vindos a Cuthullus! Use /r 1d20+5 no chat ou a bandeja de dados para rolar.' },
@@ -234,38 +246,84 @@ export const useGame = create<GameState>((set, get) => {
       setTimeout(() => set((s) => ({ pings: s.pings.filter((q) => q.id !== p.id) })), 2600)
     },
     openMenu: (menuTokenId) => set({ menuTokenId }),
-    setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? 'none' : panel })),
+    setPanel: (panel) => set((s) => ({ panel: s.panel === panel ? 'none' : panel, menuTokenId: null })),
     setChatOpen: (chatOpen) => set({ chatOpen }),
     updateToken: (id, patch) => changeToken(id, patch),
-    startPlacing: (placing) => set({ placing, panel: 'none', menuTokenId: null, tool: 'move', ruler: null }),
+    startPlacing: (placing) => set({ placing, menuTokenId: null, tool: 'move', ruler: null }),
     placeAt: (sceneId, at) => {
       const s = get()
-      const t = s.placing
+      const list = s.placing
       const scene = s.scenes[sceneId]
-      if (!t || !scene) return
-      const id = `tk_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-      const pos = freeCellNear(s.tokens, scene, at, id)
-      const token: Token = {
-        id,
-        name: t.name,
-        color: t.color,
-        model: t.model,
-        ...(t.image ? { image: t.image } : {}),
-        ownerId: t.ownerId ?? null,
-        hp: { cur: t.hp, max: t.hp },
-        conditions: [],
-        hidden: !!t.hidden,
-        sceneId,
-        pos,
+      if (!list?.length || !scene) return
+      set({ placing: null })
+      let lastId = ''
+      for (const t of list) {
+        const id = `tk_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+        const pos = freeCellNear(get().tokens, scene, at, id)
+        const token: Token = {
+          id,
+          name: t.name,
+          color: t.color,
+          model: t.model,
+          ...(t.image ? { image: t.image } : {}),
+          ownerId: t.ownerId ?? null,
+          ...(t.prop ? { prop: true } : { hp: { cur: t.hp, max: t.hp } }),
+          ...(t.size && t.size !== 1 ? { size: t.size } : {}),
+          conditions: [],
+          hidden: !!t.hidden,
+          sceneId,
+          pos,
+        }
+        lastId = id
+        changeToken(id, token, { arrived: true })
+        const c = get().combat
+        if (c && c.sceneId === sceneId && !t.prop) {
+          const roll = 1 + Math.floor(Math.random() * 20)
+          setCombat({ ...c, order: [...c.order, id], init: { ...c.init, [id]: roll } })
+        }
+        set((st) => ({ arrivals: { ...st.arrivals, [id]: performance.now() } }))
       }
-      set({ placing: null, menuTokenId: id })
-      changeToken(id, token, { arrived: true })
-      const c = get().combat
-      if (c && c.sceneId === sceneId) {
-        const roll = 1 + Math.floor(Math.random() * 20)
-        setCombat({ ...c, order: [...c.order, id], init: { ...c.init, [id]: roll } })
+      if (list.length === 1 && get().panel !== 'add') set({ menuTokenId: lastId })
+      else toast(`${list.length} colocados no mapa`)
+    },
+    duplicateToken: (id) => {
+      const s = get()
+      const t = s.tokens[id]
+      if (!t) return
+      const scene = s.scenes[t.sceneId]
+      const nid = `tk_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      const pos = freeCellNear(s.tokens, scene, { x: t.pos.x + 1, y: t.pos.y }, nid)
+      // a cópia é sempre NPC (sem dono), no mesmo estado do original
+      const { seat: _seat, ...rest } = t
+      void _seat
+      const name = /\s\d+$/.test(t.name) ? t.name.replace(/\d+$/, (n) => String(Number(n) + 1)) : `${t.name} 2`
+      const copy: Token = { ...rest, id: nid, ownerId: null, pos, name, ...(t.hp ? { hp: { ...t.hp } } : {}) }
+      changeToken(nid, copy, { arrived: true })
+      set((st) => ({ arrivals: { ...st.arrivals, [nid]: performance.now() }, menuTokenId: nid }))
+    },
+    showImage: (image, title, to) => {
+      const me = whoAmI(get())
+      const text = title || 'Imagem'
+      if (to === 'all') post({ who: me.name, color: me.color, kind: 'chat', text, image, show: true })
+      else {
+        const msg: ChatMessage = {
+          id: newId(), time: Date.now(), who: me.name, color: me.color, kind: 'whisper', text,
+          from: get().me, to: to.id, toName: to.name, image, show: true,
+        }
+        set((s) => ({ messages: [...s.messages.slice(-199), msg] }))
+        getSync()?.whisper(msg)
       }
-      set((st) => ({ arrivals: { ...st.arrivals, [id]: performance.now() } }))
+      toast(to === 'all' ? 'Imagem mostrada para todos' : `Imagem mostrada para ${to.name}`)
+    },
+    playAs: (c) => {
+      const s = get()
+      if (s.viewer.kind !== 'player') return
+      const mine = playerToken(s.tokens, s.viewer.playerId)
+      if (!mine) return
+      changeToken(mine.id, {
+        name: c.name, color: c.color, image: c.image, hp: { cur: c.hpMax, max: c.hpMax },
+      })
+      toast(`Agora você joga com ${c.name}`)
     },
     removeToken: (id) => {
       set((s) => {
@@ -286,7 +344,7 @@ export const useGame = create<GameState>((set, get) => {
     startCombat: () => {
       const s = get()
       const sceneId = s.gmSceneId
-      const here = Object.values(s.tokens).filter((t) => t.sceneId === sceneId)
+      const here = Object.values(s.tokens).filter((t) => t.sceneId === sceneId && !t.prop)
       if (!here.length) return toast('Não há ninguém nesta cena para o combate')
       const init: Record<string, number> = {}
       for (const t of here) init[t.id] = 1 + Math.floor(Math.random() * 20)

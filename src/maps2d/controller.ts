@@ -7,7 +7,7 @@ import { playerToken, useGame, visibleTo } from '../store/useGame'
 import type { GridPos, Scene } from '../types'
 import { ambient, drawWorld, positionOnPath, prepare, T, type Actor, type Position, type Preview } from './board.mjs'
 
-type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos; area?: GridPos; grab?: GridPos }
+type Gesture = { start: GridPos; offset: GridPos; id?: string; moved: boolean; ruler?: GridPos; area?: GridPos; grab?: GridPos; locked?: boolean }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const distance = (a: GridPos, b: GridPos) => Math.hypot(a.x - b.x, a.y - b.y)
 const state = useGame.getState
@@ -15,6 +15,10 @@ type Dir = 'down' | 'left' | 'right' | 'up'
 const facing = new Map<string, { left?: boolean; dir: Dir }>() // para onde cada boneco olhava quando parou
 /** Para onde o boneco está virado agora (usado ao sentar onde ele está). */
 export const facingOf = (id: string): Dir | undefined => facing.get(id)?.dir
+/** Mapa principal aberto agora: converte um ponto da tela (clientX/Y) numa casa do mapa. Usado ao soltar algo arrastado do acervo. */
+let dropCell: ((x: number, y: number) => { sceneId: string; pos: GridPos } | null) | null = null
+export const cellAtClient = (x: number, y: number) => dropCell?.(x, y) ?? null
+const sizeOf = (t: { size?: number }) => t.size ?? 1
 const dirOf = (p: Position): Dir =>
   Math.abs(p.dy ?? 0) > Math.abs(p.dx ?? 0) ? ((p.dy ?? 0) > 0 ? 'down' : 'up') : (p.dx ?? 0) < 0 ? 'left' : 'right'
 const KEYS: Record<string, [number, number]> = {
@@ -159,10 +163,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       } else if (was && !seat) pos = { ...pos, dir: was.dir, left: pos.left ?? was.left }
       if (walk && token.id === owner?.id && !gesture) {
         const p = screen(pos)
-        const headroom = Math.min(height * .45, Math.max(105, bodyScale * 64 / 48 * scale + 24))
-        if (p.x < 80 || p.x > width-80 || p.y < headroom || p.y > height-80) {
-          left += p.x < 80 ? 80-p.x : Math.min(0,width-80-p.x)
-          top += p.y < headroom ? headroom-p.y : Math.min(0,height-80-p.y)
+        // celular: a câmera segue mais cedo (tela pequena e as setas ocupam o canto de baixo)
+        const narrow = width < 700
+        const mx = narrow ? width * .3 : 80, mb = narrow ? height * .32 : 80
+        const headroom = Math.min(height * .45, Math.max(narrow ? height * .3 : 105, bodyScale * 64 / 48 * scale + 24))
+        if (p.x < mx || p.x > width-mx || p.y < headroom || p.y > height-mb) {
+          left += p.x < mx ? mx-p.x : Math.min(0,width-mx-p.x)
+          top += p.y < headroom ? headroom-p.y : Math.min(0,height-mb-p.y)
           bound()
         }
       }
@@ -204,7 +211,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     for (const {token,pos} of actors) {
       const p = screen(pos)
       if (scale * bodyScale >= 37 || token.ownerId || token.id === s.menuTokenId || (hover && samePos(token.pos,hover)))
-        screen2D.set('token:'+token.id, {x:p.x, y:p.y-(bodyScale*64/48*(1-.2*(pos.seated ?? 0))-.375)*scale-12})
+        screen2D.set('token:'+token.id, {x:p.x, y:p.y-(bodyScale*sizeOf(token)*64/48*(1-.2*(pos.seated ?? 0))-.375)*scale-12})
     }
     spreadLabels()
     for (const portal of scene.portals) {
@@ -281,7 +288,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const keyToken = () => {
     const s = state()
     const t = s.viewer.kind === 'player' ? playerToken(s.tokens, s.viewer.playerId) : keyTarget ? s.tokens[keyTarget] : null
-    return t && t.sceneId === scene.id && canControl(s.viewer, t) ? t : null
+    return t && t.sceneId === scene.id && canControl(s.viewer, t) && !t.locked ? t : null
   }
   /** Segurando WASD/setas: anda uma casa por vez, enquanto a tecla estiver apertada. */
   const stepWithKeys = () => {
@@ -323,8 +330,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     facing.set(t.id, { left: dx ? dx < 0 : facing.get(t.id)?.left, dir: dirOf({ x: 0, y: 0, dx, dy }) })
   }
   const hit = (point: GridPos) => actors.slice().reverse().find(a => {
-    const p = screen(a.pos)
-    return Math.abs(point.x-p.x)<scale*.52*bodyScale && point.y>=p.y-(bodyScale*64/48-.32)*scale && point.y<=p.y+.44*scale
+    const p = screen(a.pos), k = bodyScale*sizeOf(a.token)
+    return Math.abs(point.x-p.x)<scale*.52*Math.max(k,.6) && point.y>=p.y-(k*64/48-.32)*scale && point.y<=p.y+.44*scale
   })
   const down = (e: PointerEvent) => {
     const s = state()
@@ -339,7 +346,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       return
     }
     const at = grid(start)
-    if (s.placing && !e.button) {
+    if (s.placing?.length && !e.button) {
       s.placeAt(scene.id, { x: clamp(at.x, 0, scene.width - 1), y: clamp(at.y, 0, scene.depth - 1) })
       pointers.delete(e.pointerId)
       return
@@ -358,7 +365,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     const actor = !e.button && !ruler ? hit(start) : undefined
     const token = actor?.token
     const feet = actor && screen(actor.pos)
-    gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler,
+    gesture = { start, offset:{ x:left,y:top }, moved:false, id:token?.id, ruler, locked: !!token?.locked,
       grab: feet && { x: start.x-feet.x, y: start.y-feet.y } }
     if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:ruler})
     if (!token) {
@@ -370,7 +377,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   const move = (e: PointerEvent) => {
     const p = local(e), s = state()
     hover = grid(p)
-    canvas.style.cursor = s.placing || s.tool !== 'move' ? 'crosshair' : gesture ? 'grabbing' : hit(p) ? 'grab' : 'default'
+    canvas.style.cursor = s.placing?.length || s.tool !== 'move' ? 'crosshair' : gesture ? 'grabbing' : hit(p) ? (hit(p)!.token.locked ? 'pointer' : 'grab') : 'default'
     if (!pointers.has(e.pointerId)) return
     pointers.set(e.pointerId,p)
     if (pointers.size>=2) {
@@ -383,7 +390,8 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     if (!gesture) return
     if (distance(p,gesture.start)>=5) gesture.moved=true
     if (!gesture.moved) return
-    const {id,ruler,start,offset,area,grab} = gesture
+    const {ruler,start,offset,area,grab,locked} = gesture
+    const id = locked ? undefined : gesture.id // travado: arrastar move o mapa
     if (area) useGame.setState({ areaDraft: { sceneId: scene.id, shape: s.areaShape, from: area, to: { x: clamp(hover.x, 0, scene.width - 1), y: clamp(hover.y, 0, scene.depth - 1) } } })
     else if (ruler) s.setRuler({sceneId:scene.id,from:ruler,to:hover})
     else if (id) {
@@ -408,7 +416,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       return
     }
     // dois cliques/toques num lugar: o seu personagem anda até lá e senta (cadeira, banco, sofá, chão)
-    if (e.type === 'pointerup' && gesture && !id && !gesture.ruler && !gesture.moved && s.tool === 'move' && !s.placing) {
+    if (e.type === 'pointerup' && gesture && !id && !gesture.ruler && !gesture.moved && s.tool === 'move' && !s.placing?.length) {
       const p = local(e), now = performance.now()
       if (lastTap && now - lastTap.t < 420 && distance(p, lastTap) < 26) {
         lastTap = undefined
@@ -425,7 +433,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       const grab = gesture?.grab
       const target = grab ? grid({x:p.x-grab.x,y:p.y-grab.y}) : grid(p)
       if (!gesture!.moved && distance(p,gesture!.start)<5) s.openMenu(id)
-      else if (canControl(s.viewer,t) && !walks.has(id) && !samePos(target,t.pos) && !scene.portals.some(portal=>!portal.local&&samePos(portal.at,t.pos)))
+      else if (canControl(s.viewer,t) && !t.locked && !walks.has(id) && !samePos(target,t.pos) && !scene.portals.some(portal=>!portal.local&&samePos(portal.at,t.pos)))
         s.moveToken(id,target)
     }
     gesture = preview = hover = undefined
@@ -449,6 +457,13 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
   window.addEventListener('keyup', e => { held.delete(e.key.toLowerCase()); keyWarned = false; climbPush = undefined }, opts)
   window.addEventListener('blur', () => held.clear(), opts)
   }
+  if (!peek) dropCell = (x, y) => {
+    const r = canvas.getBoundingClientRect()
+    if (x < r.left || y < r.top || x > r.left + width || y > r.bottom) return null
+    const c = grid({ x: x - r.left, y: y - r.top })
+    if (c.x < 0 || c.y < 0 || c.x >= scene.width || c.y >= scene.depth) return null
+    return { sceneId: scene.id, pos: c }
+  }
   canvas.addEventListener('contextmenu',e=>e.preventDefault(),opts)
   canvas.addEventListener('wheel',e=>{
     e.preventDefault()
@@ -467,7 +482,7 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
     cancelAnimationFrame(frame)
     unsubscribe()
     observe.disconnect()
-    if (!peek) screen2D.clear()
+    if (!peek) { screen2D.clear(); dropCell = null }
     cache.layer.width = 0
     if (!peek && location.search.includes('debug')) delete debug.__vtt
   }

@@ -98,6 +98,9 @@ export function connectGame(campaignId: string, role: 'gm' | 'player' = 'player'
         // rolagem de outra pessoa: mostra o resultado grande também
         if (!firstEvents && e.kind === 'roll' && e.roll && e.by !== me)
           useGame.setState({ lastRoll: { id: ch.doc.id, who: e.who, color: e.color, roll: e.roll } })
+        // o Mestre mostrou uma imagem para todos: abre grande
+        if (!firstEvents && e.show && e.image && e.by !== me && Date.now() - e.time < 60000)
+          useGame.setState({ handout: { id: ch.doc.id, image: e.image, title: e.text, from: e.who } })
       }
       if (add.length)
         useGame.setState((s) => ({ messages: [...s.messages, ...add].sort((a, b) => a.time - b.time).slice(-200) }))
@@ -122,7 +125,8 @@ export function connectGame(campaignId: string, role: 'gm' | 'player' = 'player'
         if (ch.type !== 'added' || known.has(ch.doc.id)) continue
         const m = { ...(ch.doc.data() as ChatMessage), id: ch.doc.id }
         add.push(m)
-        if (!firstWhispers && m.from !== me) useGame.setState({ secretPopup: m })
+        if (!firstWhispers && m.from !== me)
+          useGame.setState(m.show && m.image ? { handout: { id: m.id, image: m.image, title: m.text, from: m.who } } : { secretPopup: m })
       }
       if (add.length) useGame.setState((s) => ({ messages: [...s.messages, ...add].sort((a, b) => a.time - b.time).slice(-200) }))
       firstWhispers = false

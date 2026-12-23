@@ -1,25 +1,54 @@
-import { CharacterPicker } from '../CharacterPicker'
-import { ImageUp, Trash2, X } from 'lucide-react'
+import { Box, Image as ImageIcon, ImageUp, Trash2, UserRound, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { shrinkImage } from '../../lib/images'
-import { COLORS, type Character, authError, useAccount } from '../../store/useAccount'
+import { COLORS, type AssetKind, type Character, authError, kindOf, useAccount } from '../../store/useAccount'
 
 type Draft = Omit<Character, 'id'> & { id?: string }
 
 const EMPTY: Draft = { name: '', klass: '', level: 1, hpMax: 10, ac: 12, color: COLORS[0], notes: '' }
 
-/** Criar / editar personagem: imagem do standee, nome, classe, nível, vida, CA, cor e anotações. */
-export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Character; onClose: () => void; onSaved?: (id: string) => void }) {
+export const KIND_LABEL: Record<AssetKind, string> = { character: 'Personagem', prop: 'Objeto', image: 'Imagem' }
+export const KIND_ICON = { character: UserRound, prop: Box, image: ImageIcon }
+export const SIZES: { v: number; label: string }[] = [
+  { v: 0.6, label: 'P' },
+  { v: 1, label: 'M' },
+  { v: 1.5, label: 'G' },
+  { v: 2, label: 'GG' },
+]
+
+/**
+ * Criar / editar um item do acervo (o lápis do card).
+ * Personagem: imagem do standee, nome, classe, nível, vida, CA, cor e anotações.
+ * Objeto: imagem, nome e tamanho no mapa. Imagem (para mostrar): imagem e nome.
+ */
+export function CharacterEditor({
+  initial,
+  kind = 'character',
+  folder,
+  onClose,
+  onSaved,
+}: {
+  initial?: Character
+  kind?: AssetKind
+  folder?: string
+  onClose: () => void
+  onSaved?: (id: string) => void
+}) {
   const save = useAccount((s) => s.saveCharacter)
   const remove = useAccount((s) => s.deleteCharacter)
-  const [d, setD] = useState<Draft>(initial ?? { ...EMPTY, color: COLORS[Math.floor(Math.random() * COLORS.length)] })
+  const all = useAccount((s) => s.characters)
+  const [d, setD] = useState<Draft>(
+    initial ?? { ...EMPTY, kind, ...(folder ? { folder } : {}), ...(kind === 'prop' ? { size: 0.6 } : {}), color: COLORS[Math.floor(Math.random() * COLORS.length)] },
+  )
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
   const ok = d.name.trim().length > 0
+  const k = kindOf(d) as AssetKind
+  const folders = all.filter((c) => c.kind === 'folder' && (c.tab ?? 'character') === k)
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="pointer-events-auto fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <form
         className="panel anim-rise flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-b-none sm:rounded-b-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -28,7 +57,9 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
           if (!ok || busy) return
           setBusy(true)
           try {
-            const id = await save({ ...d, name: d.name.trim(), klass: d.klass.trim() })
+            const clean = { ...d, name: d.name.trim(), klass: d.klass.trim() }
+            if (!clean.folder) delete clean.folder
+            const id = await save(clean)
             onSaved?.(id)
             onClose()
           } catch (err) {
@@ -38,14 +69,16 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
         }}
       >
         <div className="flex items-center justify-between border-b border-white/8 px-5 py-3">
-          <span className="title text-lg font-bold text-gold-soft">{initial ? 'Editar personagem' : 'Novo personagem'}</span>
+          <span className="title text-lg font-bold text-gold-soft">
+            {initial ? 'Editar' : 'Novo'} {KIND_LABEL[k].toLowerCase()}
+          </span>
           <button type="button" className="icon-btn h-9 w-9" onClick={onClose} aria-label="Fechar">
             <X size={18} />
           </button>
         </div>
 
         <div className="scroll-thin grid gap-5 overflow-y-auto p-5 sm:grid-cols-[200px_minmax(0,1fr)]">
-          {/* imagem do standee */}
+          {/* imagem */}
           <div>
             <button
               type="button"
@@ -58,15 +91,18 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
               ) : (
                 <>
                   <ImageUp size={30} />
-                  <span className="px-3 text-center text-xs">{busy ? 'Carregando…' : 'Enviar imagem do personagem'}</span>
+                  <span className="px-3 text-center text-xs">{busy ? 'Carregando…' : 'Enviar imagem'}</span>
                 </>
               )}
             </button>
-            <p className="mt-2 text-[11px] leading-snug text-white/40">Corpo inteiro, fundo transparente (PNG ou WebP). Vira o standee no mapa.</p>
-            <CharacterPicker image={d.image} onSelect={image => set('image', image)} />
+            <p className="mt-2 text-[11px] leading-snug text-white/40">
+              {k === 'image'
+                ? 'Carta, mapa, pista, retrato… Você mostra para os jogadores na mesa.'
+                : 'Corpo inteiro, fundo transparente (PNG ou WebP). Vira o standee no mapa.'}
+            </p>
             {d.image && (
-              <button type="button" className="btn mt-2 h-9 min-h-9 w-full text-xs" onClick={() => set('image', undefined)}>
-                Tirar imagem
+              <button type="button" className="btn mt-2 h-9 min-h-9 w-full text-xs" onClick={() => file.current?.click()}>
+                <ImageUp size={14} /> Trocar imagem
               </button>
             )}
             <input
@@ -79,7 +115,7 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
                 e.target.value = ''
                 if (!f) return
                 setBusy(true)
-                set('image', await shrinkImage(f))
+                set('image', await shrinkImage(f, k === 'image' ? { side: 1280, quality: 0.82 } : {}))
                 setBusy(false)
               }}
             />
@@ -88,45 +124,88 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
           {/* dados */}
           <div className="grid content-start gap-3">
             <Field label="Nome">
-              <input value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Julie" className="inp" autoFocus />
+              <input value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Guarda bancário" className="inp" autoFocus={!initial} />
             </Field>
-            <Field label="Classe">
-              <input value={d.klass} onChange={(e) => set('klass', e.target.value)} placeholder="Ex.: Ladina, Dobrador de Água…" className="inp" />
-            </Field>
-            <div className="grid grid-cols-3 gap-2">
-              <Field label="Nível">
-                <input type="number" min={1} max={20} inputMode="numeric" value={d.level} onChange={(e) => set('level', Number(e.target.value) || 1)} className="inp text-center" />
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Tipo">
+                <select value={k} onChange={(e) => setD((x) => ({ ...x, kind: e.target.value as AssetKind, folder: undefined }))} className="inp">
+                  {(Object.keys(KIND_LABEL) as AssetKind[]).map((v) => (
+                    <option key={v} value={v}>
+                      {KIND_LABEL[v]}
+                    </option>
+                  ))}
+                </select>
               </Field>
-              <Field label="Vida máx.">
-                <input type="number" min={1} inputMode="numeric" value={d.hpMax} onChange={(e) => set('hpMax', Number(e.target.value) || 1)} className="inp text-center" />
-              </Field>
-              <Field label="CA">
-                <input type="number" min={1} inputMode="numeric" value={d.ac} onChange={(e) => set('ac', Number(e.target.value) || 10)} className="inp text-center" />
+              <Field label="Pasta">
+                <select value={d.folder ?? ''} onChange={(e) => set('folder', e.target.value || undefined)} className="inp">
+                  <option value="">Sem pasta</option>
+                  {folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
               </Field>
             </div>
-            <Field label="Cor no tabuleiro">
-              <div className="flex flex-wrap gap-2">
-                {COLORS.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => set('color', c)}
-                    aria-label={`Cor ${c}`}
-                    className="h-9 w-9 rounded-full transition"
-                    style={{ background: c, boxShadow: d.color === c ? `0 0 0 2px #15121b, 0 0 0 4px ${c}` : undefined }}
+
+            {k === 'character' && (
+              <>
+                <Field label="Classe">
+                  <input value={d.klass} onChange={(e) => set('klass', e.target.value)} placeholder="Ex.: Ladina, Dobrador de Água…" className="inp" />
+                </Field>
+                <div className="grid grid-cols-3 gap-2">
+                  <Field label="Nível">
+                    <input type="number" min={1} max={20} inputMode="numeric" value={d.level} onChange={(e) => set('level', Number(e.target.value) || 1)} className="inp text-center" />
+                  </Field>
+                  <Field label="Vida máx.">
+                    <input type="number" min={1} inputMode="numeric" value={d.hpMax} onChange={(e) => set('hpMax', Number(e.target.value) || 1)} className="inp text-center" />
+                  </Field>
+                  <Field label="CA">
+                    <input type="number" min={1} inputMode="numeric" value={d.ac} onChange={(e) => set('ac', Number(e.target.value) || 10)} className="inp text-center" />
+                  </Field>
+                </div>
+                <Field label="Cor no tabuleiro">
+                  <div className="flex flex-wrap gap-2">
+                    {COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => set('color', c)}
+                        aria-label={`Cor ${c}`}
+                        className="h-9 w-9 rounded-full transition"
+                        style={{ background: c, boxShadow: d.color === c ? `0 0 0 2px #15121b, 0 0 0 4px ${c}` : undefined }}
+                      />
+                    ))}
+                  </div>
+                </Field>
+                <Field label="Anotações">
+                  <textarea
+                    value={d.notes}
+                    onChange={(e) => set('notes', e.target.value)}
+                    rows={3}
+                    placeholder="História, aparência, objetivos…"
+                    className="inp h-auto resize-none py-2"
                   />
-                ))}
-              </div>
-            </Field>
-            <Field label="Anotações">
-              <textarea
-                value={d.notes}
-                onChange={(e) => set('notes', e.target.value)}
-                rows={3}
-                placeholder="História, aparência, objetivos…"
-                className="inp h-auto resize-none py-2"
-              />
-            </Field>
+                </Field>
+              </>
+            )}
+
+            {k !== 'image' && (
+              <Field label="Tamanho no mapa">
+                <div className="flex gap-1">
+                  {SIZES.map((s) => (
+                    <button
+                      key={s.v}
+                      type="button"
+                      onClick={() => set('size', s.v)}
+                      className={`btn h-10 min-h-10 flex-1 text-sm ${(d.size ?? (k === 'prop' ? 0.6 : 1)) === s.v ? 'ring-1 ring-gold text-gold-soft' : ''}`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            )}
           </div>
         </div>
 
@@ -160,7 +239,7 @@ export function CharacterEditor({ initial, onClose, onSaved }: { initial?: Chara
 
 // a página roda num quadro que bloqueia confirm(): confirmação feita com 2 cliques
 let armed = ''
-function confirmDelete(name: string) {
+export function confirmDelete(name: string) {
   if (armed === name) {
     armed = ''
     return true
@@ -171,7 +250,7 @@ function confirmDelete(name: string) {
   return false
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-semibold text-white/60">{label}</span>

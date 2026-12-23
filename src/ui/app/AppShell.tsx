@@ -2,7 +2,7 @@ import { ArrowLeft, Plus, Swords } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { connectGame } from '../../online/gameSync'
 import { ONLINE } from '../../online/firebase'
-import { type Campaign, type Character, authError, useAccount } from '../../store/useAccount'
+import { type Campaign, type Character, authError, onlyCharacters, useAccount } from '../../store/useAccount'
 import { useGame } from '../../store/useGame'
 import { CharacterEditor } from './CharacterEditor'
 import { CharacterCard, Home } from './Home'
@@ -84,7 +84,8 @@ async function openTable(
 /** "Com quem você vai jogar?" — escolhe (ou cria) o personagem para a campanha. */
 function PickCharacter({ campaign, onBack }: { campaign: Campaign; onBack: () => void }) {
   const profile = useAccount((s) => s.profile)!
-  const characters = useAccount((s) => s.characters)
+  const all = useAccount((s) => s.characters)
+  const characters = onlyCharacters(all)
   const setChar = useAccount((s) => s.setCampaignCharacter)
   const touch = useAccount((s) => s.touchCampaign)
   const enter = useGame((s) => s.enter)

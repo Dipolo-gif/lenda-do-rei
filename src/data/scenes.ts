@@ -1,4 +1,3 @@
-import { CHARACTER_PRESETS } from './characters'
 import { CEDRO_SCENES, CEDRO_START } from './cedro'
 import type { Player, Scene, Token } from '../types'
 
@@ -20,8 +19,7 @@ export const PLAYERS: Player[] = [
 const PLAYER_TOKENS: Token[] = (['knight', 'mage', 'rogue', 'elfa'] as const).map((model, i) => ({
   id: PLAYERS[i].tokenId,
   ownerId: PLAYERS[i].id,
-  name: CHARACTER_PRESETS[i].name,
-  image: CHARACTER_PRESETS[i].image,
+  name: ['Aria', 'Bento', 'Caio', 'Duda'][i],
   color: PLAYERS[i].color,
   model,
   sceneId: START_SCENE,

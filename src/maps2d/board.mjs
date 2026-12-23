@@ -285,9 +285,10 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     if(t.hidden)c.globalAlpha=.62
     // sombra encolhe quando o boneco sobe
     const shade=1-Math.min(.35,hop/30)
-    const footScale=Math.sqrt(bodyScale)
+    const size=t.size??1
+    const footScale=Math.sqrt(bodyScale*size)
     ellipse(c,x,y+16,19*shade*footScale,5.5*shade*footScale,'#2b102c80')
-    if(selected||t.ownerId){
+    if(selected||(t.ownerId&&!t.prop)){
       ellipse(c,x,y+16,19*footScale,5.5*footScale,'#0000')
       c.strokeStyle=selected?'#fff6b9':t.color;c.lineWidth=2;c.stroke()
     }
@@ -305,7 +306,7 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
     // Aumenta toda a figura ancorada nos pés; não desloca as coordenadas
     // do token, doorway, linhas de visão ou a grade multiplayer.
     c.save();c.translate(x,y+18-hop*bodyScale)
-    c.scale(bodyScale,bodyScale)
+    c.scale(bodyScale*size,bodyScale*size)
     c.rotate(tilt)
     if(walkSheet){
       // folha 4×4: linha = direção, coluna = quadro da passada (parado: em pé, quadro 2)

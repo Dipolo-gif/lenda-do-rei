@@ -42,7 +42,20 @@ export type Character = {
   color: string
   image?: string // standee em data URL
   notes: string
+  /** O que é no acervo: personagem (padrão), objeto, imagem para mostrar, ou pasta. */
+  kind?: AssetKind | 'folder'
+  /** Pasta onde está (id da pasta); sem pasta = na raiz da aba. */
+  folder?: string
+  /** Pasta: em qual aba ela fica. */
+  tab?: AssetKind
+  /** Tamanho padrão no mapa (objetos costumam ser menores). */
+  size?: number
 }
+
+export type AssetKind = 'character' | 'prop' | 'image'
+export const kindOf = (c: Pick<Character, 'kind'>): AssetKind | 'folder' => c.kind ?? 'character'
+/** Só os personagens de verdade (sem objetos, imagens e pastas). */
+export const onlyCharacters = (list: Character[]) => list.filter((c) => kindOf(c) === 'character')
 
 export type Campaign = {
   id: string
@@ -109,6 +122,10 @@ type AccountState = {
   logout: () => void
   saveCharacter: (c: Omit<Character, 'id'> & { id?: string }) => Promise<string>
   deleteCharacter: (id: string) => Promise<void>
+  /** Acervo: muda itens de pasta (undefined = raiz). */
+  moveAssets: (ids: string[], folder: string | undefined) => Promise<void>
+  /** Acervo: apaga a pasta; o que estava dentro sobe um nível. */
+  deleteFolder: (id: string) => Promise<void>
   createCampaign: (name: string, description: string) => Promise<Campaign>
   joinCampaign: (code: string) => Promise<Campaign | null>
   deleteCampaign: (id: string) => Promise<void>
@@ -219,7 +236,8 @@ export const useAccount = create<AccountState>()(
 
       saveCharacter: async (c) => {
         const id = c.id ?? uid()
-        const full = { ...c, id } as Character
+        // o banco não aceita campos `undefined`: some com eles (ex.: tirar da pasta)
+        const full = Object.fromEntries(Object.entries({ ...c, id }).filter(([, v]) => v !== undefined)) as Character
         if (ONLINE) {
           await setDoc(doc(db!, 'users', get().profile!.id, 'characters', id), full)
           return id
@@ -227,6 +245,19 @@ export const useAccount = create<AccountState>()(
         const exists = get().characters.some((x) => x.id === id)
         set({ characters: exists ? get().characters.map((x) => (x.id === id ? full : x)) : [...get().characters, full] })
         return id
+      },
+      moveAssets: async (ids, folder) => {
+        const all = get().characters
+        await Promise.all(
+          all.filter((c) => ids.includes(c.id) && c.id !== folder).map((c) => get().saveCharacter({ ...c, folder })),
+        )
+      },
+      deleteFolder: async (id) => {
+        const all = get().characters
+        const f = all.find((c) => c.id === id)
+        if (!f) return
+        await get().moveAssets(all.filter((c) => c.folder === id).map((c) => c.id), f.folder)
+        await get().deleteCharacter(id)
       },
       deleteCharacter: async (id) => {
         if (ONLINE) {

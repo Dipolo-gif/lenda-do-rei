@@ -136,6 +136,9 @@ export type Token = {
   /** Sentado: a casa da cadeira/banco/sofá (pode ser um móvel) e para onde olha. Andar levanta. */
   seat?: Seat
   guard?: boolean // vigia: bloqueia portas a até 2 casas e avisa o Mestre quando alguém chega perto
+  size?: number // tamanho no mapa (1 = normal; 0.5 pequeno, 1.5 grande, 2 enorme)
+  locked?: boolean // travado: ninguém arrasta (o Mestre destrava no menu)
+  prop?: boolean // objeto (baú, mesa…): sem vida, sem iniciativa
 }
 
 export type ConditionId = 'envenenado' | 'atordoado' | 'caido' | 'invisivel' | 'abencoado' | 'inconsciente' | 'amedrontado' | 'agarrado'
@@ -155,6 +158,7 @@ export type ChatMessage = {
   to?: string // id de quem recebe ('gm' = o Mestre)
   toName?: string
   image?: string // imagem/carta anexada (opcional)
+  show?: boolean // o Mestre mostrou esta imagem: abre grande na tela de quem recebe
 }
 
 export type DiceResult = {

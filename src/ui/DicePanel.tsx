@@ -246,7 +246,7 @@ function Message({ m, gm }: { m: ChatMessage; gm: boolean }) {
         </div>
         <div className="rounded-xl bg-[#7a5ad1]/15 px-3 py-2 text-sm text-white/85 ring-1 ring-[#7a5ad1]/40">
           {m.text}
-          {m.image && <img src={m.image} alt="Imagem anexada" className="mt-2 max-h-40 rounded-lg" />}
+          {m.image && <ChatImage m={m} />}
         </div>
       </div>
     )
@@ -293,7 +293,11 @@ function Message({ m, gm }: { m: ChatMessage; gm: boolean }) {
           </span>
         </div>
       ) : (
-        <div className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/85">{m.text}</div>
+        <div className="rounded-xl bg-white/5 px-3 py-2 text-sm text-white/85">
+          {m.show && <span className="mb-0.5 block text-[10px] font-semibold tracking-wide text-gold-soft uppercase">mostrou para todos</span>}
+          {m.text}
+          {m.image && <ChatImage m={m} />}
+        </div>
       )}
     </div>
   )
@@ -356,5 +360,18 @@ export function RollBanner() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Imagem no chat: clicar abre grande (a mesma janela de quando o Mestre mostra). */
+function ChatImage({ m }: { m: ChatMessage }) {
+  return (
+    <button
+      className="mt-2 block"
+      title="Ver grande"
+      onClick={() => useGame.setState({ handout: { id: m.id, image: m.image!, title: m.text, from: m.who } })}
+    >
+      <img src={m.image} alt="Imagem anexada" className="max-h-40 rounded-lg ring-1 ring-white/10 transition hover:ring-gold/60" />
+    </button>
   )
 }

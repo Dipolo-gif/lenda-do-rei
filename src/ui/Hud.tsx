@@ -1,8 +1,11 @@
+import { useEffect } from 'react'
 import { FADE_DURATION, useGame } from '../store/useGame'
 import { DicePanel, RollBanner } from './DicePanel'
 import { AppShell } from './app/AppShell'
 import { CombatTracker } from './CombatTracker'
+import { DPad } from './DPad'
 import { GuardWatch } from './GuardWatch'
+import { Handout } from './Handout'
 import { PeekWindow } from './PeekWindow'
 import { SecretPopup } from './SecretPopup'
 import { TokenMenu } from './TokenMenu'
@@ -14,6 +17,12 @@ export function Hud() {
   const started = useGame((s) => s.started)
   const toast = useGame((s) => s.toast)
   const fade = useGame((s) => s.fade)
+  // qualquer aviso some sozinho
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => useGame.setState({ toast: null }), 2400)
+    return () => clearTimeout(t)
+  }, [toast])
 
   return (
     <>
@@ -28,6 +37,8 @@ export function Hud() {
           <PeekWindow />
           <GuardWatch />
           <SecretPopup />
+          <Handout />
+          <DPad />
         </>
       ) : (
         <AppShell />
