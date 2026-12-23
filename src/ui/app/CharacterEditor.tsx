@@ -1,6 +1,9 @@
-import { Box, Image as ImageIcon, ImageUp, Trash2, UserRound, X } from 'lucide-react'
+import { Box, Film, Image as ImageIcon, ImageUp, Trash2, UserRound, X } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { shrinkImage } from '../../lib/images'
+import { createPortal } from 'react-dom'
+import { nameFromFile, shrinkImage } from '../../lib/images'
+import { makeSheet } from '../../lib/spritesheet'
+import { SheetPreview } from '../SheetPreview'
 import { COLORS, type AssetKind, type Character, authError, kindOf, useAccount } from '../../store/useAccount'
 
 type Draft = Omit<Character, 'id'> & { id?: string }
@@ -45,12 +48,15 @@ export function CharacterEditor({
   )
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const sheetFile = useRef<HTMLInputElement>(null)
+  const [sheetMsg, setSheetMsg] = useState<string | null>(null)
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }))
   const ok = d.name.trim().length > 0
   const k = kindOf(d) as AssetKind
   const folders = all.filter((c) => c.kind === 'folder' && (c.tab ?? 'character') === k)
 
-  return (
+  // vai direto no <body>: dentro de um painel com desfoque o "fixed" fica preso e corta a janela
+  return createPortal(
     <div className="pointer-events-auto fixed inset-0 z-[70] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <form
         className="panel anim-rise flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-b-none sm:rounded-b-2xl"
@@ -108,6 +114,32 @@ export function CharacterEditor({
                 <ImageUp size={14} /> Trocar imagem
               </button>
             )}
+            {k !== 'image' && (
+              <button type="button" className="btn mt-2 h-9 min-h-9 w-full text-xs" onClick={() => sheetFile.current?.click()} title="Folha com 4 linhas (frente, esquerda, direita, costas) e 5 colunas (passo, parado, passo, sentado, luta) — ou só 3 colunas de andar">
+                <Film size={14} /> {d.sheet ? 'Trocar folha de sprites' : 'Folha de sprites (animação)'}
+              </button>
+            )}
+            <input
+              ref={sheetFile}
+              type="file"
+              accept="image/png,image/webp,image/jpeg,image/gif"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (!f) return
+                setBusy(true)
+                setSheetMsg('Montando a animação…')
+                const made = await makeSheet(f).catch(() => null)
+                setBusy(false)
+                if (!made) {
+                  setSheetMsg('Não reconheci a folha. Use 4 linhas (frente, esquerda, direita, costas) e 5 colunas (passo, parado, passo, sentado, luta) — ou 3 colunas só de andar —, com espaço entre os bonecos e fundo transparente ou de uma cor só.')
+                  return
+                }
+                setSheetMsg(null)
+                setD((x) => ({ ...x, image: made.portrait, sheet: made.sheet, sheetCols: made.sheetCols, name: x.name || nameFromFile(f.name) }))
+              }}
+            />
             <input
               ref={file}
               type="file"
@@ -126,6 +158,20 @@ export function CharacterEditor({
 
           {/* dados */}
           <div className="grid content-start gap-3">
+            {(d.sheet || sheetMsg) && (
+              <div>
+                <span className="mb-1 flex items-center justify-between text-xs font-semibold text-white/60">
+                  Animação
+                  {d.sheet && (
+                    <button type="button" className="text-[11px] font-normal text-white/45 underline" onClick={() => setD((x) => ({ ...x, sheet: undefined, sheetCols: undefined }))}>
+                      tirar animação
+                    </button>
+                  )}
+                </span>
+                {d.sheet && <SheetPreview sheet={d.sheet} cols={d.sheetCols ?? 5} />}
+                {sheetMsg && <p className={`mt-1 text-[11px] leading-snug ${busy ? 'text-white/50' : 'text-[#ffb3a8]'}`}>{sheetMsg}</p>}
+              </div>
+            )}
             <Field label="Nome">
               <input value={d.name} onChange={(e) => set('name', e.target.value)} placeholder="Ex.: Guarda bancário" className="inp" autoFocus={!initial} />
             </Field>
@@ -236,7 +282,8 @@ export function CharacterEditor({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -261,3 +308,4 @@ export function Field({ label, children }: { label: string; children: React.Reac
     </label>
   )
 }
+

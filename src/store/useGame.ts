@@ -14,7 +14,7 @@ const FADE_MS = 320
 
 export type Tool = 'move' | 'ruler' | 'ping' | 'area'
 /** O que o Mestre escolheu para colocar no mapa. */
-export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string; size?: number; prop?: boolean }
+export type NewToken = { name: string; color: string; model: Token['model']; image?: string; hp: number; hidden?: boolean; ownerId?: string; size?: number; prop?: boolean; sheet?: string; sheetCols?: 3 | 5 }
 /** Imagem que o Mestre mostrou (abre grande na tela). */
 export type Handout = { id: string; image: string; title: string; from: string }
 export type Ping = { id: number; sceneId: string; x: number; z: number; color: string; t: number }
@@ -84,7 +84,7 @@ type GameState = {
   /** Mestre: mostra uma imagem grande para todos ('all') ou para um jogador */
   showImage: (image: string, title: string, to: { id: string; name: string } | 'all') => void
   /** Jogador: troca o próprio personagem por outro do acervo (mesmo lugar no mapa) */
-  playAs: (c: { id: string; name: string; color: string; image?: string; hpMax: number }) => void
+  playAs: (c: { id: string; name: string; color: string; image?: string; hpMax: number; sheet?: string; sheetCols?: 3 | 5 }) => void
   /** Mestre: tira um token do mapa */
   removeToken: (id: string) => void
   /** Mestre: declara combate na cena que está vendo (rola iniciativa de todos) */
@@ -130,7 +130,7 @@ export type EnterInfo = {
   campaign: { id: string; name: string; code: string }
   role: 'gm' | 'player'
   user: { id: string; name: string }
-  character?: { id: string; name: string; color: string; image?: string; hpMax: number }
+  character?: { id: string; name: string; color: string; image?: string; hpMax: number; sheet?: string; sheetCols?: 3 | 5 }
 }
 
 export const useGame = create<GameState>((set, get) => {
@@ -216,7 +216,7 @@ export const useGame = create<GameState>((set, get) => {
         ...(valid ? {} : { sceneId: START_SCENE, pos: freeCellNear(tokens, SCENES[START_SCENE], START_POS, id) }),
       }
       const hp = existing?.hp ? { cur: Math.min(existing.hp.cur, character.hpMax), max: character.hpMax } : { cur: character.hpMax, max: character.hpMax }
-      changeToken(id, { ...base, ownerId: user.id, name: character.name, color: character.color, image: character.image, hp })
+      changeToken(id, { ...base, ownerId: user.id, name: character.name, color: character.color, image: character.image, sheet: character.sheet, sheetCols: character.sheetCols, hp })
       set({ viewer: { kind: 'player', playerId: user.id }, started: true })
       if (!existing) post({ who: 'Mesa', color: '#d9b45a', kind: 'system', text: `${character.name} (${user.name}) entrou na mesa.` })
     },
@@ -266,6 +266,7 @@ export const useGame = create<GameState>((set, get) => {
           color: t.color,
           model: t.model,
           ...(t.image ? { image: t.image } : {}),
+          ...(t.sheet ? { sheet: t.sheet, sheetCols: t.sheetCols ?? 5 } : {}),
           ownerId: t.ownerId ?? null,
           ...(t.prop ? { prop: true } : { hp: { cur: t.hp, max: t.hp } }),
           ...(t.size && t.size !== 1 ? { size: t.size } : {}),
@@ -321,7 +322,7 @@ export const useGame = create<GameState>((set, get) => {
       const mine = playerToken(s.tokens, s.viewer.playerId)
       if (!mine) return
       changeToken(mine.id, {
-        name: c.name, color: c.color, image: c.image, hp: { cur: c.hpMax, max: c.hpMax },
+        name: c.name, color: c.color, image: c.image, sheet: c.sheet, sheetCols: c.sheetCols, hp: { cur: c.hpMax, max: c.hpMax },
       })
       toast(`Agora você joga com ${c.name}`)
     },

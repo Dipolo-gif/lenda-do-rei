@@ -254,7 +254,7 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
                 key={a.id}
                 title={a.name}
                 onClick={() => {
-                  update(token.id, { image: a.image })
+                  update(token.id, { image: a.image, sheet: a.sheet, sheetCols: a.sheetCols })
                   setPicking(false)
                 }}
                 className="aspect-square overflow-hidden rounded-md bg-black/30 ring-1 ring-white/8 hover:ring-gold/60"
@@ -345,7 +345,7 @@ function MenuBody({ token, onClose }: { token: Token; onClose: () => void }) {
         onChange={async (e) => {
           const f = e.target.files?.[0]
           e.target.value = ''
-          if (f) update(token.id, { image: await shrinkImage(f) })
+          if (f) update(token.id, { image: await shrinkImage(f), sheet: undefined, sheetCols: undefined })
           setPicking(false)
         }}
       />

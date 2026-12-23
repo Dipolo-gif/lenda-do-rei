@@ -139,6 +139,9 @@ export type Token = {
   size?: number // tamanho no mapa (1 = normal; 0.5 pequeno, 1.5 grande, 2 enorme)
   locked?: boolean // travado: ninguém arrasta (o Mestre destrava no menu)
   prop?: boolean // objeto (baú, mesa…): sem vida, sem iniciativa
+  /** folha de animação gerada da folha de sprites enviada (4 linhas × 5 ou 3 quadros) */
+  sheet?: string
+  sheetCols?: 3 | 5
 }
 
 export type ConditionId = 'envenenado' | 'atordoado' | 'caido' | 'invisivel' | 'abencoado' | 'inconsciente' | 'amedrontado' | 'agarrado'

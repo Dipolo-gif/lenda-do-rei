@@ -196,7 +196,9 @@ export function mountBoard(canvas: HTMLCanvasElement, scene: Scene, image: HTMLI
       // em combate (e parado), fica na pose de luta
       const fighting = !token.seat && combatStatus(s.combat, token).inCombat
       const fightSheet = load(fighting ? fightSheetFor(token.image) : undefined)
-      actors.push({ token, pos, portrait, sheet, sitSheet, fightSheet })
+      // folha gerada da folha de sprites enviada pela pessoa (vence as folhas antigas)
+      const combo = load(token.sheet)
+      actors.push({ token, pos, portrait, sheet, sitSheet, fightSheet, combo, comboCols: token.sheetCols, fighting })
     }
     if (peek) {
       ctx.resetTransform()

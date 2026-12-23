@@ -252,8 +252,9 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
   for(const a of Object.values(state.areas??{}))if(a.sceneId===s.id)drawArea(c,a,a.color,time)
   if(state.areaDraft?.sceneId===s.id)drawArea(c,state.areaDraft,state.areaColor,time,true)
   const bodyScale=s.art?.actorScale??1
-  for(const {token:t,pos,portrait,sheet,sitSheet,fightSheet} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
-    const walkSheet=sheet?.naturalWidth?sheet:null
+  for(const {token:t,pos,portrait,sheet,sitSheet,fightSheet,combo,comboCols,fighting} of actors.sort((a,b)=>a.pos.y-b.pos.y)){
+    const comboSheet=combo?.naturalWidth?combo:null
+    const walkSheet=comboSheet||(sheet?.naturalWidth?sheet:null)
     const [x,y]=xy(pos)
     const selected=state.menuTokenId===t.id||drag?.id===t.id||same(t.pos,hover)
     const seed=seedOf(t.id)
@@ -313,6 +314,21 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
       const row=({down:0,left:1,right:2,up:3})[pos.dir||'down']
       const turn=((step%(2*Math.PI))+2*Math.PI)%(2*Math.PI)
       const col=pos.moving?Math.floor(turn/(2*Math.PI)*4)%4:1
+      if(comboSheet){
+        // folha gerada no site: 4 linhas × (passo, parado, passo, sentado, luta) ou só os 3 de andar
+        const cols=comboCols||5, FW=comboSheet.naturalWidth/cols, FH=comboSheet.naturalHeight/4
+        const h=SHEET_H*PERSON/SHEET_BODY, w=FW*h/FH, top=-h+SHEET_FOOT*h/SHEET_H
+        const k=[0,1,2,1][col]
+        c.scale(sx,sy)
+        if(pos.seated&&cols<5)sitting(c,comboSheet,k*FW,row*FH,FW,FH,w,h,top,pos.dir,pos.seated,SEAT_HIP_SHEET)
+        else if(pos.seated>=.5)c.drawImage(comboSheet,3*FW,row*FH,FW,FH,-w/2,top+SIT_LIFT[pos.dir||'down']*PERSON,w,h)
+        else if(!pos.moving&&!pos.seated&&fighting&&cols>=5)c.drawImage(comboSheet,4*FW,row*FH,FW,FH,-w/2,top,w,h)
+        else c.drawImage(comboSheet,k*FW,row*FH,FW,FH,-w/2,top,w,h)
+        c.restore()
+        if(age<900)sparkles(c,x,y,age,seed,t.hidden)
+        c.restore()
+        continue
+      }
       // a altura do quadro é fixa (160 / 320); a largura vem da folha (bicho largo = quadro largo)
       const FW=walkSheet.naturalWidth/4||SHEET_W
       const h=SHEET_H*PERSON/SHEET_BODY, w=FW*h/SHEET_H

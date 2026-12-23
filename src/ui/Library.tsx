@@ -8,6 +8,7 @@ import {
   MapPin,
   Minimize2,
   Pencil,
+  Play,
   Plus,
   Search,
   Trash2,
@@ -15,8 +16,9 @@ import {
   X,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { MESA_CHARACTERS, mesaImage } from '../data/characters'
+import { createPortal } from 'react-dom'
 import { nameFromFile, shrinkImage } from '../lib/images'
+import { makeSheet } from '../lib/spritesheet'
 import { cellAtClient } from '../maps2d/controller'
 import { COLORS, type AssetKind, type Character, kindOf, useAccount } from '../store/useAccount'
 import { type NewToken, useGame } from '../store/useGame'
@@ -37,38 +39,11 @@ export function tokenFromAsset(a: Character): NewToken {
     color: a.color,
     model: 'knight',
     ...(a.image ? { image: a.image } : {}),
+    ...(a.sheet ? { sheet: a.sheet, sheetCols: a.sheetCols ?? 5 } : {}),
     hp: a.hpMax || 10,
     ...(prop ? { prop: true } : {}),
     size: a.size ?? (prop ? 0.6 : 1),
   }
-}
-
-/** Pasta fixa com os personagens prontos da mesa (com animação de andar, sentar e lutar). */
-export const MESA_FOLDER = '__mesa'
-export const MESA_ASSETS: Character[] = [
-  { id: MESA_FOLDER, name: 'Personagens da mesa', klass: '', level: 1, hpMax: 1, ac: 10, color: '#d9b45a', notes: '', kind: 'folder', tab: 'character' },
-  ...MESA_CHARACTERS.map((m) => ({
-    id: `mesa:${m.id}`,
-    name: m.name,
-    klass: m.klass,
-    level: 1,
-    hpMax: m.hpMax,
-    ac: m.ac,
-    color: m.color,
-    notes: '',
-    image: mesaImage(m.id),
-    kind: 'character' as const,
-    folder: MESA_FOLDER,
-    size: m.size,
-  })),
-]
-export const isMesa = (id: string) => id === MESA_FOLDER || id.startsWith('mesa:')
-/** Personagem pronto → rascunho para salvar uma cópia no seu acervo. */
-export const mesaTemplate = (c: Character) => {
-  const { id: _id, folder: _f, ...rest } = c
-  void _id
-  void _f
-  return rest
 }
 
 const notify = (msg: string) => {
@@ -86,8 +61,7 @@ const notify = (msg: string) => {
  *   Jogador escolhe com qual personagem joga.
  */
 export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: () => void }) {
-  const mine = useAccount((s) => s.characters)
-  const all = useMemo(() => [...MESA_ASSETS, ...mine], [mine])
+  const all = useAccount((s) => s.characters)
   const save = useAccount((s) => s.saveCharacter)
   const moveAssets = useAccount((s) => s.moveAssets)
   const removeItem = useAccount((s) => s.deleteCharacter)
@@ -100,7 +74,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
   const [folder, setFolder] = useState<string | undefined>()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState<string[]>([])
-  const [editing, setEditing] = useState<Character | 'new' | null>(null) // personagem da mesa: abre como "salvar uma cópia"
+  const [editing, setEditing] = useState<Character | 'new' | null>(null)
   const [folderEdit, setFolderEdit] = useState<Character | 'new' | null>(null)
   const [busy, setBusy] = useState(0)
   const [dropping, setDropping] = useState(false)
@@ -113,7 +87,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
   const here = q.trim()
     ? inTab.filter((c) => kindOf(c) !== 'folder' && c.name.toLowerCase().includes(q.trim().toLowerCase()))
     : inTab.filter((c) => (c.folder ?? undefined) === folder)
-  const folders = here.filter((c) => kindOf(c) === 'folder').sort((a, b) => Number(isMesa(b.id)) - Number(isMesa(a.id)) || a.name.localeCompare(b.name))
+  const folders = here.filter((c) => kindOf(c) === 'folder').sort((a, b) => a.name.localeCompare(b.name))
   const items = here.filter((c) => kindOf(c) !== 'folder').sort((a, b) => a.name.localeCompare(b.name))
   const path: Character[] = []
   for (let f = all.find((c) => c.id === folder); f; f = all.find((c) => c.id === f!.folder)) path.unshift(f)
@@ -135,10 +109,15 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
     if (!imgs.length) return notify('Só imagens (PNG, WebP, JPG, GIF).')
     setBusy(imgs.length)
     let ok = 0
+    let animated = 0
     for (const f of imgs) {
       try {
-        const image = await shrinkImage(f, tab === 'image' ? { side: 1280, quality: 0.82 } : {})
+        // folha de sprites (4 linhas × 5 ou 3 quadros)? vira boneco animado
+        const made = tab === 'image' ? null : await makeSheet(f).catch(() => null)
+        if (made) animated++
+        const image = made?.portrait ?? (await shrinkImage(f, tab === 'image' ? { side: 1280, quality: 0.82 } : {}))
         await save({
+          ...(made ? { sheet: made.sheet, sheetCols: made.sheetCols } : {}),
           name: nameFromFile(f.name),
           klass: '',
           level: 1,
@@ -148,7 +127,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
           notes: '',
           image,
           kind: tab,
-          ...(folder && folder !== MESA_FOLDER ? { folder } : {}),
+          ...(folder ? { folder } : {}),
           ...(tab === 'prop' ? { size: 0.6 } : {}),
         })
         ok++
@@ -158,7 +137,8 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
       setBusy((n) => n - 1)
     }
     setBusy(0)
-    notify(ok === imgs.length ? `${ok} ${ok === 1 ? 'item adicionado' : 'itens adicionados'}` : `${ok} de ${imgs.length} adicionados (alguma imagem falhou)`)
+    const anim = animated ? ` · ${animated} com animação (folha de sprites)` : ''
+    notify(ok === imgs.length ? `${ok} ${ok === 1 ? 'item adicionado' : 'itens adicionados'}${anim}` : `${ok} de ${imgs.length} adicionados (alguma imagem falhou)${anim}`)
   }
 
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
@@ -174,7 +154,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
     setSel([])
   }
   const playAs = (c: Character) => {
-    useGame.getState().playAs({ id: c.id, name: c.name, color: c.color, image: c.image, hpMax: c.hpMax })
+    useGame.getState().playAs({ id: c.id, name: c.name, color: c.color, image: c.image, hpMax: c.hpMax, sheet: c.sheet, sheetCols: c.sheetCols })
     onClose?.()
   }
 
@@ -333,7 +313,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
     >
       <div className="grid gap-2.5" style={{ gridTemplateColumns: `repeat(auto-fill, ${cardSize})` }}>
         {folders.map((f) => (
-          <FolderCard key={f.id} f={f} count={all.filter((c) => c.folder === f.id).length} onOpen={() => goFolder(f.id)} onEdit={isMesa(f.id) ? undefined : () => setFolderEdit(f)} />
+          <FolderCard key={f.id} f={f} count={all.filter((c) => c.folder === f.id).length} onOpen={() => goFolder(f.id)} onEdit={() => setFolderEdit(f)} />
         ))}
         {items.map((c) => (
           <AssetCard
@@ -347,7 +327,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
             onEdit={() => setEditing(c)}
           />
         ))}
-        {!q && folder !== MESA_FOLDER && (
+        {!q && (
           <button
             onClick={() => (tab === 'character' && mode === 'page' ? setEditing('new') : file.current?.click())}
             className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-gold/30 text-gold-soft/75 transition hover:border-gold/70 hover:bg-gold/5"
@@ -393,12 +373,12 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
       )}
       {mode === 'page' && (
         <>
-          <MoveTo folders={inTab.filter((c) => kindOf(c) === 'folder' && !isMesa(c.id))} onMove={(f) => void moveAssets(sel.filter((id) => !isMesa(id)), f).then(() => setSel([]))} />
+          <MoveTo folders={inTab.filter((c) => kindOf(c) === 'folder')} onMove={(f) => void moveAssets(sel, f).then(() => setSel([]))} />
           <button
             className="btn h-9 min-h-9 px-3 text-sm text-[#ff9b8f]"
             onClick={() => {
               if (confirmDelete(`${sel.length} itens`)) {
-                sel.filter((id) => !isMesa(id)).forEach((id) => void removeItem(id))
+                sel.forEach((id) => void removeItem(id))
                 setSel([])
               }
             }}
@@ -411,11 +391,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
   )
 
   const hint =
-    folder === MESA_FOLDER && !sel.length ? (
-      <div className="border-t border-white/8 px-3 py-1.5 text-[11px] text-white/40">
-        Prontos para usar, com animação de andar, sentar e lutar. O lápis salva uma cópia no seu acervo (para mudar nome, vida…).
-      </div>
-    ) : mode === 'table' && viewer.kind === 'gm' && !sel.length && !mobile ? (
+    mode === 'table' && viewer.kind === 'gm' && !sel.length && !mobile ? (
       <div className="border-t border-white/8 px-3 py-1.5 text-[11px] text-white/40">
         {tab === 'image' ? 'Clique numa imagem e em “Mostrar” para abrir na tela dos jogadores.' : 'Arraste um card para o mapa, ou clique para selecionar vários e “Colocar no mapa”.'}
       </div>
@@ -428,13 +404,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
       {grid}
       {actionBar || hint}
       {editing && (
-        <CharacterEditor
-          initial={editing === 'new' || isMesa(editing.id) ? undefined : editing}
-          template={editing !== 'new' && isMesa(editing.id) ? mesaTemplate(editing) : undefined}
-          kind={tab}
-          folder={folder === MESA_FOLDER ? undefined : folder}
-          onClose={() => setEditing(null)}
-        />
+        <CharacterEditor initial={editing === 'new' ? undefined : editing} kind={tab} folder={folder} onClose={() => setEditing(null)} />
       )}
       {folderEdit && (
         <FolderEditor
@@ -442,7 +412,7 @@ export function Library({ mode, onClose }: { mode: 'page' | 'table'; onClose?: (
           onClose={() => setFolderEdit(null)}
           onSave={async (name) => {
             if (folderEdit === 'new')
-              await save({ name, klass: '', level: 1, hpMax: 1, ac: 10, color: '#4f9a3a', notes: '', kind: 'folder', tab, ...(folder && folder !== MESA_FOLDER ? { folder } : {}) })
+              await save({ name, klass: '', level: 1, hpMax: 1, ac: 10, color: '#4f9a3a', notes: '', kind: 'folder', tab, ...(folder ? { folder } : {}) })
             else await save({ ...folderEdit, name })
             setFolderEdit(null)
           }}
@@ -527,6 +497,11 @@ function AssetCard({
           {c.name.charAt(0)}
         </span>
       )}
+      {c.sheet && (
+        <span className="absolute top-1.5 right-1.5 flex items-center gap-1 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-gold-soft ring-1 ring-gold/30" title="Tem animação de andar, sentar e lutar">
+          <Play size={9} fill="currentColor" /> animado
+        </span>
+      )}
       <button
         aria-label={selected ? 'Tirar da seleção' : 'Selecionar'}
         onClick={(e) => {
@@ -560,13 +535,12 @@ function AssetCard({
 
 function FolderCard({ f, count, onOpen, onEdit }: { f: Character; count: number; onOpen: () => void; onEdit?: () => void }) {
   const initials = f.name.trim().slice(0, 2)
-  const gold = isMesa(f.id)
   return (
     <div className="group relative aspect-square cursor-pointer overflow-hidden rounded-xl bg-[#211d2a] ring-1 ring-white/8 transition hover:ring-gold/40" onClick={onOpen} title={f.name}>
       <div className="absolute inset-0 flex items-center justify-center pb-6">
         <svg viewBox="0 0 64 52" className="w-[42%] drop-shadow-[0_4px_6px_rgb(0_0_0/.4)]">
-          <path d="M4 8a4 4 0 0 1 4-4h16l6 6h26a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill={gold ? '#9c7a2c' : '#3f8f2c'} />
-          <path d="M4 16a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill={gold ? '#d9b45a' : '#5fae3e'} />
+          <path d="M4 8a4 4 0 0 1 4-4h16l6 6h26a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#3f8f2c" />
+          <path d="M4 16a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#5fae3e" />
           <text x="32" y="36" textAnchor="middle" fontSize="15" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">
             {initials}
           </text>
@@ -605,7 +579,7 @@ function FolderEditor({
   onDelete?: () => Promise<void>
 }) {
   const [name, setName] = useState(initial?.name ?? '')
-  return (
+  return createPortal(
     <div className="pointer-events-auto fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4" onClick={onClose}>
       <form
         className="panel anim-rise w-full max-w-sm p-4"
@@ -639,7 +613,8 @@ function FolderEditor({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

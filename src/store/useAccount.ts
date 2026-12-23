@@ -50,6 +50,9 @@ export type Character = {
   tab?: AssetKind
   /** Tamanho padrão no mapa (objetos costumam ser menores). */
   size?: number
+  /** Animação gerada da folha de sprites (andar, sentar, luta). */
+  sheet?: string
+  sheetCols?: 3 | 5
 }
 
 export type AssetKind = 'character' | 'prop' | 'image'
