@@ -313,20 +313,24 @@ export function drawWorld(c,s,cache,img,state,actors,time,hover,drag,reach,sight
       const row=({down:0,left:1,right:2,up:3})[pos.dir||'down']
       const turn=((step%(2*Math.PI))+2*Math.PI)%(2*Math.PI)
       const col=pos.moving?Math.floor(turn/(2*Math.PI)*4)%4:1
-      const h=SHEET_H*PERSON/SHEET_BODY, w=SHEET_W*h/SHEET_H
+      // a altura do quadro é fixa (160 / 320); a largura vem da folha (bicho largo = quadro largo)
+      const FW=walkSheet.naturalWidth/4||SHEET_W
+      const h=SHEET_H*PERSON/SHEET_BODY, w=FW*h/SHEET_H
       c.scale(sx,sy)
       if(pos.seated>=.5&&sitSheet?.naturalWidth){
         // desenho próprio de sentado (mesma escala da caminhada, quadros com o dobro de resolução)
         const sr=({down:0,left:1,right:2,up:3})[pos.dir||'down']
-        const sh2=SIT_H*PERSON/(SHEET_BODY*2), sw2=SIT_W*sh2/SIT_H
-        c.drawImage(sitSheet,0,sr*SIT_H,SIT_W,SIT_H,-sw2/2,-sh2+SIT_FOOT*sh2/SIT_H+SIT_LIFT[pos.dir||'down']*PERSON,sw2,sh2)
+        const SW=sitSheet.naturalWidth
+        const sh2=SIT_H*PERSON/(SHEET_BODY*2), sw2=SW*sh2/SIT_H
+        c.drawImage(sitSheet,0,sr*SIT_H,SW,SIT_H,-sw2/2,-sh2+SIT_FOOT*sh2/SIT_H+SIT_LIFT[pos.dir||'down']*PERSON,sw2,sh2)
       }else if(!pos.moving&&!pos.seated&&fightSheet?.naturalWidth){
         // pose de combate: mesma escala, guarda alta; o respirar já vem do sx/sy
         const fr=({down:0,left:1,right:2,up:3})[pos.dir||'down']
-        const fh=SIT_H*PERSON/(SHEET_BODY*2), fw=SIT_W*fh/SIT_H
-        c.drawImage(fightSheet,0,fr*SIT_H,SIT_W,SIT_H,-fw/2,-fh+SIT_FOOT*fh/SIT_H,fw,fh)
-      }else if(pos.seated)sitting(c,walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
-      else c.drawImage(walkSheet,col*SHEET_W,row*SHEET_H,SHEET_W,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
+        const SW=fightSheet.naturalWidth
+        const fh=SIT_H*PERSON/(SHEET_BODY*2), fw=SW*fh/SIT_H
+        c.drawImage(fightSheet,0,fr*SIT_H,SW,SIT_H,-fw/2,-fh+SIT_FOOT*fh/SIT_H,fw,fh)
+      }else if(pos.seated)sitting(c,walkSheet,col*FW,row*SHEET_H,FW,SHEET_H,w,h,-h+SHEET_FOOT*h/SHEET_H,pos.dir,pos.seated,SEAT_HIP_SHEET)
+      else c.drawImage(walkSheet,col*FW,row*SHEET_H,FW,SHEET_H,-w/2,-h+SHEET_FOOT*h/SHEET_H,w,h)
       c.restore()
       if(age<900)sparkles(c,x,y,age,seed,t.hidden)
       c.restore()

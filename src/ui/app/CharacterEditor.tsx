@@ -23,12 +23,15 @@ export const SIZES: { v: number; label: string }[] = [
  */
 export function CharacterEditor({
   initial,
+  template,
   kind = 'character',
   folder,
   onClose,
   onSaved,
 }: {
   initial?: Character
+  /** começa preenchido (ex.: cópia de um personagem da mesa), mas salva como novo */
+  template?: Omit<Character, 'id'>
   kind?: AssetKind
   folder?: string
   onClose: () => void
@@ -38,7 +41,7 @@ export function CharacterEditor({
   const remove = useAccount((s) => s.deleteCharacter)
   const all = useAccount((s) => s.characters)
   const [d, setD] = useState<Draft>(
-    initial ?? { ...EMPTY, kind, ...(folder ? { folder } : {}), ...(kind === 'prop' ? { size: 0.6 } : {}), color: COLORS[Math.floor(Math.random() * COLORS.length)] },
+    initial ?? (template ? { ...template, ...(folder ? { folder } : {}) } : null) ?? { ...EMPTY, kind, ...(folder ? { folder } : {}), ...(kind === 'prop' ? { size: 0.6 } : {}), color: COLORS[Math.floor(Math.random() * COLORS.length)] },
   )
   const [busy, setBusy] = useState(false)
   const file = useRef<HTMLInputElement>(null)

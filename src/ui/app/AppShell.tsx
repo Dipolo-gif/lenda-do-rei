@@ -4,6 +4,7 @@ import { connectGame } from '../../online/gameSync'
 import { ONLINE } from '../../online/firebase'
 import { type Campaign, type Character, authError, onlyCharacters, useAccount } from '../../store/useAccount'
 import { useGame } from '../../store/useGame'
+import { MESA_ASSETS, isMesa, mesaTemplate } from '../Library'
 import { CharacterEditor } from './CharacterEditor'
 import { CharacterCard, Home } from './Home'
 import { Login } from './Login'
@@ -91,14 +92,29 @@ function PickCharacter({ campaign, onBack }: { campaign: Campaign; onBack: () =>
   const enter = useGame((s) => s.enter)
   const [sel, setSel] = useState<string | undefined>(campaign.characterId ?? characters[0]?.id)
   const [creating, setCreating] = useState(false)
-  const chosen = characters.find((c) => c.id === sel)
+  const mesa = MESA_ASSETS.filter((c) => c.kind === 'character')
+  const chosen = characters.find((c) => c.id === sel) ?? mesa.find((c) => c.id === sel)
+  const save = useAccount((s) => s.saveCharacter)
 
   const [going, setGoing] = useState(false)
   const go = async () => {
     if (!chosen || going) return
     setGoing(true)
-    void setChar(campaign.id, chosen.id).catch(() => {})
-    await openTable(campaign, profile, chosen, touch, enter)
+    // personagem pronto da mesa: primeiro vira uma cópia sua (cada jogador tem o seu)
+    let ch = chosen
+    if (isMesa(chosen.id)) {
+      try {
+        const id = await save(mesaTemplate(chosen))
+        ch = { ...chosen, id }
+        setSel(id)
+      } catch (e) {
+        setGoing(false)
+        window.dispatchEvent(new CustomEvent('vtt-aviso', { detail: authError(e) }))
+        return
+      }
+    }
+    void setChar(campaign.id, ch.id).catch(() => {})
+    await openTable(campaign, profile, ch, touch, enter)
     setGoing(false)
   }
 
@@ -121,6 +137,14 @@ function PickCharacter({ campaign, onBack }: { campaign: Campaign; onBack: () =>
           <span className="text-sm font-semibold">Criar personagem</span>
         </button>
         {characters.map((ch) => (
+          <CharacterCard key={ch.id} ch={ch} selected={ch.id === sel} onClick={() => setSel(ch.id)} />
+        ))}
+      </div>
+
+      <h2 className="title mt-8 text-lg font-bold text-gold-soft">Personagens da mesa</h2>
+      <p className="text-xs text-white/45">Prontos, com animação de andar, sentar e lutar. Escolher um cria uma cópia sua.</p>
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {mesa.map((ch) => (
           <CharacterCard key={ch.id} ch={ch} selected={ch.id === sel} onClick={() => setSel(ch.id)} />
         ))}
       </div>
